@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog][keep-a-changelog], and this project ad
 
   `authors` is the default command, so it may be omitted: e.g., `dotnet authors --source reuse --output json`.
 
+### Changed
+- The tool now requires .NET 11 runtime.
+
 ## [0.0.0] - 2025-03-12
 This is the first version of the tool. It does nothing, prepared to bootstrap the automated publishing process and leave an anchor to track further changes.
 
