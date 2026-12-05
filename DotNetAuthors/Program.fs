@@ -81,7 +81,9 @@ let private fileCommand (name: string) (description: string) (print: (LocalPath 
     ))
     command
 
-let private authorsCommand() =
+/// Adds the authors options and action to the command. Creates new symbols on every call, since the same configuration
+/// is applied to both the root command (as the default one) and the explicit authors command.
+let private configureAuthors(command: Command): unit =
     let sourceOption =
         Option<string>(
             "--source",
@@ -104,7 +106,6 @@ let private authorsCommand() =
         )
     let fileArgument = createFileArgument()
 
-    let command = Command("authors", "Print authors contributed to a file (or all files in repo by default).")
     command.Add sourceOption
     command.Add outputOption
     command.Add includeFilesOption
@@ -124,17 +125,21 @@ let private authorsCommand() =
             printReuseAuthors filter includeFiles
         | other -> failwith $"Unsupported source: {other}."
     ))
-    command
 
 type private PrintVersionAction() =
     inherit SynchronousCommandLineAction()
+    // The root command has required options (see configureAuthors), which shouldn't prevent printing the version.
+    override _.ClearsParseErrors = true
     override _.Invoke _ =
         printVersion()
         0
 
 let private createRootCommand() =
-    let root = RootCommand "Maintain copyright and author information in a repository. Always run the program from the repository root."
-    root.Add(authorsCommand())
+    let root = RootCommand "Maintain copyright and author information in a repository. Always run the program from the repository root. If no command is specified, authors is assumed."
+    configureAuthors root
+    let authors = Command("authors", "Print authors contributed to a file (or all files in repo by default). This is the default command.")
+    configureAuthors authors
+    root.Add authors
     root.Add(
         fileCommand
             "commits"
