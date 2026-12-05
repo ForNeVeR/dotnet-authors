@@ -1,5 +1,5 @@
 <!--
-SPDX-FileCopyrightText: 2025 Friedrich von Never <friedrich@fornever.me>
+SPDX-FileCopyrightText: 2025-2026 Friedrich von Never <friedrich@fornever.me>
 
 SPDX-License-Identifier: MIT
 -->
@@ -35,10 +35,10 @@ After installation, the tool will be available in shell as `dotnet authors`.
 Always run the program from the repository root.
 
 Usage:
-- `--version` - print the program version.
-- `--help` - print this message.
-- `authors [file]` - print authors contributed to a file (or all files in repo by default).
-- `commits [file]` - print commits contributed to a file (or all files in repo by default).
+- `dotnet authors --version` - print the program version.
+- `dotnet authors --help` (or `-h`, `-?`) - print the help message; also works for a command, e.g. `dotnet authors authors --help`.
+- `dotnet authors authors [file]` - print authors contributed to a file (or all files in repo by default).
+- `dotnet authors commits [file]` - print commits contributed to a file (or all files in repo by default).
 
 Versioning Policy
 -----------------

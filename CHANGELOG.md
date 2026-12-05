@@ -1,5 +1,5 @@
 <!--
-SPDX-FileCopyrightText: 2024-2025 Friedrich von Never <friedrich@fornever.me>
+SPDX-FileCopyrightText: 2024-2026 Friedrich von Never <friedrich@fornever.me>
 
 SPDX-License-Identifier: MIT
 -->
@@ -12,7 +12,9 @@ The format is based on [Keep a Changelog][keep-a-changelog], and this project ad
 
 ## [Unreleased] (0.1.0)
 ### Added
-- New command line option, `commits`, that can print commits modifying every file in the repository.
+- New command line options:
+  - `commits` to print commits modifying every file in the repository,
+  - `authors` to print authors for these files.
 
 ## [0.0.0] - 2025-03-12
 This is the first version of the tool. It does nothing, prepared to bootstrap the automated publishing process and leave an anchor to track further changes.
