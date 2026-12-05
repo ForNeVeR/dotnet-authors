@@ -6,39 +6,26 @@ module DotNetAuthors.Json
 
 open System.Text.Encodings.Web
 open System.Text.Json
-
-type AuthorContact = {
-    Url: string
-}
+open System.Text.Json.Serialization
 
 type Author = {
     Name: string
-    Years: string[]
-    Contact: AuthorContact[]
+    /// The years from the copyright notices; null (and thus omitted from the output) if the source doesn't provide them.
+    Years: string[] | null
+    Contact: string[]
+    /// Files authored by this author; null (and thus omitted from the output) unless requested.
+    Files: string[] | null
 }
 
 type AuthorsGroup = {
     Authors: Author[]
 }
 
-type GitAuthorEntry = {
-    Name: string | null
-    Email: string | null
-}
-
-type GitFileEntry = {
-    Path: string
-    Authors: GitAuthorEntry[]
-}
-
-type GitFilesFile = {
-    Files: GitFileEntry[]
-}
-
 let Options =
     JsonSerializerOptions(
         JsonSerializerDefaults.Web,
         WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         // The output is not meant to be embedded into HTML, so keep non-ASCII names and symbols like '+' readable.
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     )

@@ -30,29 +30,28 @@ let private printFilteredCommits filter: Task = task {
     )
 }
 
-let private printGitAuthors filter: Task = task {
+let private printGitAuthors filter includeFiles: Task = task {
     let repository = Git.Repository AbsolutePath.CurrentWorkingDirectory
     let! headCommit = Refs.ReadHead repository.DotGit
     let! fileAuthors = Git.GetAuthorsPerFile repository (nonNull headCommit).CommitObjectId
-    let files =
+    let records =
         fileAuthors
-        |> Seq.sortBy _.Key.Value
         |> Seq.filter(fun kvp -> filter kvp.Key)
-        |> Seq.map(fun kvp ->
-            let authors =
-                kvp.Value
-                |> Seq.sortBy(fun author -> author.Name, author.Email)
-                |> Seq.map(fun author -> { Json.GitAuthorEntry.Name = author.Name; Json.GitAuthorEntry.Email = author.Email })
-                |> Seq.toArray
-            { Json.GitFileEntry.Path = kvp.Key.Value; Json.GitFileEntry.Authors = authors }
+        |> Seq.collect(fun kvp ->
+            kvp.Value
+            |> Seq.map(fun author -> {
+                Authors.Authorship.Name = author.Name |> Option.ofObj |> Option.defaultValue ""
+                Authors.Authorship.Contact = author.Email
+                Authors.Authorship.Years = Seq.empty
+                Authors.Authorship.File = kvp.Key
+            })
         )
-        |> Seq.toArray
-
-    printfn $"%s{Json.Serialize { Json.GitFilesFile.Files = files }}"
+    let authors = Authors.Aggregate false includeFiles records
+    printfn $"%s{Json.Serialize authors}"
 }
 
-let private printReuseAuthors filter: Task = task {
-    let! authors = Reuse.CollectAuthors AbsolutePath.CurrentWorkingDirectory filter
+let private printReuseAuthors filter includeFiles: Task = task {
+    let! authors = Reuse.CollectAuthors AbsolutePath.CurrentWorkingDirectory filter includeFiles
     printfn $"%s{Json.Serialize authors}"
 }
 
@@ -86,7 +85,7 @@ let private authorsCommand() =
     let sourceOption =
         Option<string>(
             "--source",
-            Description = "Source of the author information: git (commit authors per file) or reuse (copyright holders from the REUSE metadata).",
+            Description = "Source of the author information: git (commit authors) or reuse (copyright holders from the REUSE metadata).",
             Required = true
         )
     sourceOption.AcceptOnlyFromAmong("git", "reuse") |> ignore
@@ -97,16 +96,24 @@ let private authorsCommand() =
             Required = true
         )
     outputOption.AcceptOnlyFromAmong "json" |> ignore
+    let includeFilesOption =
+        Option<bool>(
+            "--include-files",
+            Description = "Include the list of files authored by each author.",
+            DefaultValueFactory = (fun _ -> false)
+        )
     let fileArgument = createFileArgument()
 
     let command = Command("authors", "Print authors contributed to a file (or all files in repo by default).")
     command.Add sourceOption
     command.Add outputOption
+    command.Add includeFilesOption
     command.Add fileArgument
     command.SetAction(Func<ParseResult, CancellationToken, Task>(fun parseResult _ ->
         let file = parseResult.GetValue fileArgument
+        let includeFiles = parseResult.GetRequiredValue includeFilesOption
         match parseResult.GetValue sourceOption with
-        | "git" -> printGitAuthors(fileFilter file)
+        | "git" -> printGitAuthors (fileFilter file) includeFiles
         | "reuse" ->
             let filter =
                 match file with
@@ -114,7 +121,7 @@ let private authorsCommand() =
                 | file ->
                     let filePath = LocalPath file
                     fun path -> path = filePath
-            printReuseAuthors filter
+            printReuseAuthors filter includeFiles
         | other -> failwith $"Unsupported source: {other}."
     ))
     command

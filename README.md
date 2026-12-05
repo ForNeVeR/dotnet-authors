@@ -37,15 +37,16 @@ Always run the program from the repository root.
 Usage:
 - `dotnet authors --version` - print the program version.
 - `dotnet authors --help` (or `-h`, `-?`) - print the help message; also works for a command, e.g. `dotnet authors authors --help`.
-- `dotnet authors authors --source <git|reuse> --output json [file]` - print authors contributed to a file (or all files in repo by default) in JSON format. `--output json` is mandatory (and the only supported format for now).
-  - `--source git` prints commit authors per file:
-    ```json
-    { "files": [{ "path": "README.md", "authors": [{ "name": "Jane Doe", "email": "jane@example.com" }] }] }
-    ```
-  - `--source reuse` collects the copyright holders from the [REUSE][reuse.spec] metadata of the files, merging their copyright years and contact addresses (taken as-is):
-    ```json
-    { "authors": [{ "name": "Jane Doe", "years": ["2024-2026"], "contact": [{ "url": "jane@example.com" }] }] }
-    ```
+- `dotnet authors authors --source <git|reuse> --output json [--include-files] [file]` - print authors contributed to a file (or all files in repo by default) in JSON format. `--output json` is mandatory (and the only supported format for now).
+  - `--source git` collects the commit authors, with their emails as contact addresses.
+  - `--source reuse` collects the copyright holders from the [REUSE][reuse.spec] metadata of the files, merging their copyright years and contact addresses (taken as-is).
+  - `--include-files` adds the list of files authored by each author.
+
+  Output example:
+  ```json
+  { "authors": [{ "name": "Jane Doe", "years": ["2024-2026"], "contact": ["jane@example.com"], "files": ["README.md"] }] }
+  ```
+  The `years` field is only printed for `--source reuse`, and `files` only with `--include-files`.
 - `dotnet authors commits [file]` - print commits contributed to a file (or all files in repo by default).
 
 Versioning Policy

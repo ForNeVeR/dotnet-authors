@@ -37,6 +37,7 @@ SPDX-License-Identifier: MIT
         <Compile Include="Commits.fs" />
         <Compile Include="Git.fs" />
         <Compile Include="Json.fs" />
+        <Compile Include="Authors.fs" />
         <Compile Include="Reuse.fs" />
         <Compile Include="Program.fs" />
     </ItemGroup>

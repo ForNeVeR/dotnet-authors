@@ -5,33 +5,10 @@
 module DotNetAuthors.Reuse
 
 open System.Threading.Tasks
+open DotNetAuthors.Authors
 open DotNetAuthors.Json
 open FVNever.Reuse
 open TruePath
-
-let private FormatYear(item: CopyrightNotice.YearItem): string =
-    match item with
-    | :? CopyrightNotice.YearItem.SingleYear as year -> string year.Year
-    | :? CopyrightNotice.YearItem.YearRange as range -> $"{range.StartYear}-{range.EndYear}"
-    | other -> failwith $"Unknown year item: {other}."
-
-let private CollectAuthor(name: string, notices: CopyrightNotice seq): Author =
-    let notices = Seq.toArray notices
-    let years =
-        CopyrightNotice.YearItem.MergeCompact(notices |> Seq.collect _.Years, Seq.empty)
-        |> Seq.map FormatYear
-        |> Seq.toArray
-    let contacts =
-        notices
-        |> Seq.choose(fun notice ->
-            match notice.ContactAddress with
-            | null -> None
-            | address -> Some address
-        )
-        |> Seq.distinct
-        |> Seq.map(fun address -> { Url = address })
-        |> Seq.toArray
-    { Name = name; Years = years; Contact = contacts }
 
 /// <summary>
 /// Collects the copyright holders from the REUSE metadata of all the files in the <paramref name="root"/> directory
@@ -45,19 +22,27 @@ let private CollectAuthor(name: string, notices: CopyrightNotice seq): Author =
 /// A predicate receiving a file path relative to <paramref name="root"/>; only the metadata of the files for which it
 /// returns <c>true</c> is collected.
 /// </param>
+/// <param name="includeFiles">
+/// Whether to include the list of files (relative to <paramref name="root"/>) mentioning each copyright holder.
+/// </param>
 /// <returns>
 /// The copyright holders grouped by name and sorted by it, each with merged copyright years and distinct contact
 /// addresses (taken as-is from the copyright notices).
 /// </returns>
-let CollectAuthors (root: AbsolutePath) (filter: LocalPath -> bool): Task<AuthorsGroup> = task {
+let CollectAuthors (root: AbsolutePath) (filter: LocalPath -> bool) (includeFiles: bool): Task<AuthorsGroup> = task {
     let! entries = ReuseDirectory.ReadEntries root
-    let filteredEntries = entries |> Seq.filter(fun entry -> filter(entry.Path.RelativeTo root))
-    let combined = ReuseFileEntry.CombineEntries(root, filteredEntries)
-    let authors =
-        combined.CopyrightNotices
-        |> Seq.groupBy _.HolderName
-        |> Seq.map CollectAuthor
-        |> Seq.sortBy _.Name
-        |> Seq.toArray
-    return { Authors = authors }
+    let records =
+        entries
+        |> Seq.map(fun entry -> entry, entry.Path.RelativeTo root)
+        |> Seq.filter(fun (_, path) -> filter path)
+        |> Seq.collect(fun (entry, path) ->
+            entry.CopyrightNotices
+            |> Seq.map(fun notice -> {
+                Name = notice.HolderName
+                Contact = notice.ContactAddress
+                Years = notice.Years
+                File = path
+            })
+        )
+    return Aggregate true includeFiles records
 }

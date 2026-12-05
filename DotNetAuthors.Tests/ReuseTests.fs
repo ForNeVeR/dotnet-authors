@@ -22,22 +22,34 @@ SPDX-License-Identifier: MIT
 """
 // REUSE-IgnoreEnd
 
-[<Fact>]
-let ``Authors are collected from REUSE metadata``(): Task = task {
+let private CollectFromTestFiles(includeFiles: bool): Task<AuthorsGroup> = task {
     let directory = Temporary.CreateTempFolder "DotNetAuthors.Tests"
     try
         do! File.WriteAllTextAsync((directory / "a.txt").Value, FileA)
         do! File.WriteAllTextAsync((directory / "b.txt").Value, FileB)
-
-        let! result = Reuse.CollectAuthors directory (fun _ -> true)
-
-        let expected = {
-            Authors = [|
-                { Name = "Alice"; Years = [| "2024-2026" |]; Contact = [| { Url = "alice@example.com" } |] }
-                { Name = "Bob"; Years = [||]; Contact = [||] }
-            |]
-        }
-        Assert.Equal(expected, result)
+        return! Reuse.CollectAuthors directory (fun _ -> true) includeFiles
     finally
         Directory.Delete(directory.Value, recursive = true)
+}
+
+[<Fact>]
+let ``Authors are collected from REUSE metadata``(): Task = task {
+    let! result = CollectFromTestFiles false
+    let expected = {
+        Authors = [|
+            { Name = "Alice"; Years = [| "2024-2026" |]; Contact = [| "alice@example.com" |]; Files = null }
+            { Name = "Bob"; Years = [||]; Contact = [||]; Files = null }
+        |]
+    }
+    Assert.Equal(expected, result)
+}
+
+[<Fact>]
+let ``Authored files are included on request``(): Task = task {
+    let! result = CollectFromTestFiles true
+    let files = result.Authors |> Array.map(fun author -> author.Name, author.Files)
+    Assert.Equal<(string * string[] | null)>(
+        [| "Alice", [| "a.txt"; "b.txt" |]; "Bob", [| "b.txt" |] |],
+        files
+    )
 }
