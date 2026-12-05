@@ -14,7 +14,8 @@ The format is based on [Keep a Changelog][keep-a-changelog], and this project ad
 ### Added
 - New command line options:
   - `commits` to print commits modifying every file in the repository,
-  - `authors` to print authors for these files.
+  - `authors --source git --output json` to print authors for these files in JSON format,
+  - `authors --source reuse --output json` to print the copyright holders (with their copyright years and contact addresses) collected from the REUSE metadata of the files in JSON format.
 
 ## [0.0.0] - 2025-03-12
 This is the first version of the tool. It does nothing, prepared to bootstrap the automated publishing process and leave an anchor to track further changes.
