@@ -91,13 +91,13 @@ let private configureAuthors(command: Command): unit =
             Required = true
         )
     sourceOption.AcceptOnlyFromAmong("git", "reuse") |> ignore
-    let outputOption =
+    let formatOption =
         Option<string>(
-            "--output",
+            "--format",
             Description = "Output format. Only json is supported for now.",
             Required = true
         )
-    outputOption.AcceptOnlyFromAmong "json" |> ignore
+    formatOption.AcceptOnlyFromAmong "json" |> ignore
     let includeFilesOption =
         Option<bool>(
             "--include-files",
@@ -107,7 +107,7 @@ let private configureAuthors(command: Command): unit =
     let fileArgument = createFileArgument()
 
     command.Add sourceOption
-    command.Add outputOption
+    command.Add formatOption
     command.Add includeFilesOption
     command.Add fileArgument
     command.SetAction(Func<ParseResult, CancellationToken, Task>(fun parseResult _ ->
