@@ -5,6 +5,7 @@
 open System
 open System.CommandLine
 open System.CommandLine.Invocation
+open System.IO
 open System.Reflection
 open System.Threading
 open System.Threading.Tasks
@@ -30,7 +31,7 @@ let private printFilteredCommits filter: Task = task {
     )
 }
 
-let private printGitAuthors filter includeFiles: Task = task {
+let private printGitAuthors (output: TextWriter) filter includeFiles: Task = task {
     let repository = Git.Repository AbsolutePath.CurrentWorkingDirectory
     let! headCommit = Refs.ReadHead repository.DotGit
     let! fileAuthors = Git.GetAuthorsPerFile repository (nonNull headCommit).CommitObjectId
@@ -47,12 +48,20 @@ let private printGitAuthors filter includeFiles: Task = task {
             })
         )
     let authors = Authors.Aggregate false includeFiles records
-    printfn $"%s{Json.Serialize authors}"
+    fprintfn output $"%s{Json.Serialize authors}"
 }
 
-let private printReuseAuthors filter includeFiles: Task = task {
+let private printReuseAuthors (output: TextWriter) filter includeFiles: Task = task {
     let! authors = Reuse.CollectAuthors AbsolutePath.CurrentWorkingDirectory filter includeFiles
-    printfn $"%s{Json.Serialize authors}"
+    fprintfn output $"%s{Json.Serialize authors}"
+}
+
+let private withOutput (path: string | null) (write: TextWriter -> Task): Task = task {
+    match path with
+    | null -> do! write Console.Out
+    | path ->
+        use writer = File.CreateText path
+        do! write writer
 }
 
 let private repoRelativeFileExists(path: LocalPath) =
@@ -98,6 +107,11 @@ let private configureAuthors(command: Command): unit =
             Required = true
         )
     formatOption.AcceptOnlyFromAmong "json" |> ignore
+    let outputOption =
+        Option<string>(
+            "--output",
+            Description = "Path to the file to write the output to. If omitted, the output is printed to the standard output."
+        )
     let includeFilesOption =
         Option<bool>(
             "--include-files",
@@ -108,22 +122,25 @@ let private configureAuthors(command: Command): unit =
 
     command.Add sourceOption
     command.Add formatOption
+    command.Add outputOption
     command.Add includeFilesOption
     command.Add fileArgument
     command.SetAction(Func<ParseResult, CancellationToken, Task>(fun parseResult _ ->
         let file = parseResult.GetValue fileArgument
         let includeFiles = parseResult.GetRequiredValue includeFilesOption
-        match parseResult.GetValue sourceOption with
-        | "git" -> printGitAuthors (fileFilter file) includeFiles
-        | "reuse" ->
-            let filter =
-                match file with
-                | null -> fun _ -> true
-                | file ->
-                    let filePath = LocalPath file
-                    fun path -> path = filePath
-            printReuseAuthors filter includeFiles
-        | other -> failwith $"Unsupported source: {other}."
+        withOutput (parseResult.GetValue outputOption) (fun output ->
+            match parseResult.GetValue sourceOption with
+            | "git" -> printGitAuthors output (fileFilter file) includeFiles
+            | "reuse" ->
+                let filter =
+                    match file with
+                    | null -> fun _ -> true
+                    | file ->
+                        let filePath = LocalPath file
+                        fun path -> path = filePath
+                printReuseAuthors output filter includeFiles
+            | other -> failwith $"Unsupported source: {other}."
+        )
     ))
 
 type private PrintVersionAction() =
