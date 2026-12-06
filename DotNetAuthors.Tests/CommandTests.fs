@@ -49,7 +49,7 @@ let ``authors-to-metadata works correctly``(): Task = task {
         ReuseFileEntry(
             readMePath,
             ImmutableArray.Create "2014-2025 LogList contributors <https://github.com/codingteam/loglist>",
-            ImmutableArray.Create "MIT"
+            ImmutableArray.Create(CopyrightNotice.Parse "MIT")
         ), readMeFileData
     )
 }
@@ -61,22 +61,22 @@ let ``PatchMetadata provides a correct patch``(): unit =
         ReuseFileEntry(
             path "1",
             ImmutableArray.Create("MIT", "Apache-2.0"),
-            ImmutableArray.Create("2021-2025 Test <test@example.com>")
+            ImmutableArray.Create(CopyrightNotice.Parse "2021-2025 Test <test@example.com>")
         )
         ReuseFileEntry(
             path "2",
             ImmutableArray.Create("MIT"),
             ImmutableArray.Create(
-                "2021 Test <test@example.com>",
-                "2025 Test <test@example.com>"
+                CopyrightNotice.Parse "2021 Test <test@example.com>",
+                CopyrightNotice.Parse "2025 Test <test@example.com>"
             )
         )
         ReuseFileEntry(
             path "3",
             ImmutableArray.Create("MIT"),
             ImmutableArray.Create(
-                "2021 Test <test@example.com>",
-                "2025 Test <test@example.com>"
+                CopyrightNotice.Parse "2021 Test <test@example.com>",
+                CopyrightNotice.Parse "2025 Test <test@example.com>"
             )
         )
     |]
@@ -95,12 +95,12 @@ let ``PatchMetadata provides a correct patch``(): unit =
         ReuseFileEntry(
             path "2",
             ImmutableArray.Create("MIT"),
-            ImmutableArray.Create("2021-2025 Test <test@example.com>")
+            ImmutableArray.Create(CopyrightNotice.Parse "2021-2025 Test <test@example.com>")
         )
         ReuseFileEntry(
             path "4",
             ImmutableArray.Create(),
-            ImmutableArray.Create("2023 Test <test@example.com>")
+            ImmutableArray.Create(CopyrightNotice.Parse "2023 Test <test@example.com>")
         )
     |]
 

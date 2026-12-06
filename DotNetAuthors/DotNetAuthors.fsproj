@@ -1,5 +1,5 @@
 <!--
-SPDX-FileCopyrightText: 2024-2025 Friedrich von Never <friedrich@fornever.me>
+SPDX-FileCopyrightText: 2024-2026 Friedrich von Never <friedrich@fornever.me>
 
 SPDX-License-Identifier: MIT
 -->
@@ -20,12 +20,11 @@ SPDX-License-Identifier: MIT
 
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackAsTool>true</PackAsTool>
-        <ToolCommandName>dotnet-licenses</ToolCommandName>
+        <ToolCommandName>dotnet-authors</ToolCommandName>
     </PropertyGroup>
 
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <TargetFramework>net9.0</TargetFramework>
     </PropertyGroup>
 
     <ItemGroup Label="Packaging">
@@ -38,16 +37,19 @@ SPDX-License-Identifier: MIT
         <Compile Include="Trees.fs" />
         <Compile Include="Commits.fs" />
         <Compile Include="Git.fs" />
+        <Compile Include="Json.fs" />
+        <Compile Include="Authors.fs" />
+        <Compile Include="Reuse.fs" />
         <Compile Include="Commands.fs" />
         <Compile Include="Program.fs" />
     </ItemGroup>
 
     <ItemGroup>
-      <PackageReference Include="ChangelogAutomation.MSBuild" Version="3.0.3" />
-      <PackageReference Include="Fenrir.Git" Version="1.0.0" />
-      <PackageReference Include="FVNever.Reuse" Version="1.1.0" />
-      <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.8" />
-      <PackageReference Include="TruePath" Version="1.10.0" />
+      <PackageReference Include="ChangelogAutomation.MSBuild" Version="3.0.5" />
+      <PackageReference Include="Fenrir.Git" Version="1.1.0" />
+      <PackageReference Include="FVNever.Reuse" Version="2.0.0" />
+      <PackageReference Include="System.CommandLine" Version="3.0.0" />
+      <PackageReference Include="TruePath" Version="2.0.0" />
       <PackageReference Include="YamlDotNet" Version="16.3.0" />
     </ItemGroup>
 

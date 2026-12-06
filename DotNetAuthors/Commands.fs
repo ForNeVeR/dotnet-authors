@@ -26,7 +26,7 @@ let PatchMetadata (metadata: ReuseFileEntry seq)
                   (authors: IReadOnlyDictionary<AbsolutePath, #seq<GitContribution>>): ReuseFileEntry seq =
     seq {
         for entry in metadata do
-            let existingCopyrights = entry.CopyrightStatements
+            let existingCopyrights = entry.CopyrightNotices |> Seq.map string
             let contributors = authors[entry.Path]
             let updatedStatements = UpdateCopyrightStatements existingCopyrights contributors
             match updatedStatements with
@@ -35,7 +35,7 @@ let PatchMetadata (metadata: ReuseFileEntry seq)
                 let updated = ReuseFileEntry(
                     entry.Path,
                     LicenseIdentifiers = entry.LicenseIdentifiers,
-                    CopyrightStatements = ImmutableArray.ToImmutableArray statements
+                    CopyrightNotices = (statements |> Seq.map CopyrightNotice.Parse |> ImmutableArray.ToImmutableArray)
                 )
                 yield updated
     }

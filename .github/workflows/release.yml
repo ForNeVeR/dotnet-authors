@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2024-2025 Friedrich von Never <friedrich@fornever.me>
+# SPDX-FileCopyrightText: 2024-2026 Friedrich von Never <friedrich@fornever.me>
 #
 # SPDX-License-Identifier: MIT
 
@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - main
+      - renovate/**
     tags:
       - v*
   pull_request:
@@ -19,24 +20,22 @@ jobs:
   nuget:
     permissions:
       contents: write
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: version
         name: Get version
         shell: pwsh
         run: echo "version=$(scripts/Get-Version.ps1 -RefName $env:GITHUB_REF)" >> $env:GITHUB_OUTPUT
       - name: Set up .NET SDK
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 9.0.x
+        uses: actions/setup-dotnet@v6
       - run: dotnet pack --configuration Release -p:Version=${{ steps.version.outputs.version }}
       - name: Read changelog
         uses: ForNeVeR/ChangelogAutomation.action@v2
         with:
           output: ./release-notes.md
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           path: |-
             ./release-notes.md
@@ -44,7 +43,7 @@ jobs:
             ./DotNetAuthors/bin/Release/FVNever.DotNetAuthors.${{ steps.version.outputs.version }}.snupkg
       - if: startsWith(github.ref, 'refs/tags/v')
         name: Create a release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           body_path: ./release-notes.md
           files: |-

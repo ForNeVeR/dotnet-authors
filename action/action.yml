@@ -1,0 +1,106 @@
+# SPDX-FileCopyrightText: 2026 Friedrich von Never <friedrich@fornever.me>
+#
+# SPDX-License-Identifier: MIT
+
+name: dotnet-authors
+description: Generate or verify the file with the authors of the repository, collected from the Git history or the REUSE metadata.
+branding:
+  icon: users
+  color: blue
+
+inputs:
+  source:
+    description: 'Source of the author information: git (commit authors) or reuse (copyright holders from the REUSE metadata).'
+    required: true
+
+  format:
+    description: Output format. Only json is supported for now.
+    required: false
+    default: json
+
+  output:
+    description: Path to the authors file, relative to the repository root. Pass an empty string to print the authors to the standard output instead.
+    required: false
+    default: authors.json
+
+  verify:
+    description: Check that the authors file matches the current data instead of writing it. Fails the step if it doesn't.
+    required: false
+    default: "true"
+
+  include-files:
+    description: Include the list of files authored by each author.
+    required: false
+    default: "false"
+
+  build-from-source:
+    description: Build from source instead of installing the NuGet tool.
+    required: false
+    default: "false"
+
+  version:
+    description: Version of the NuGet tool to install (when build-from-source is false).
+    required: false
+    default: "0.0.0"
+
+runs:
+  using: composite
+  steps:
+    - name: Set up .NET SDK
+      uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: ${{ github.action_path }}/../global.json
+
+    - name: Install dotnet-authors
+      if: inputs.build-from-source != 'true'
+      shell: pwsh
+      # Run from the action directory, so the SDK version is resolved from the action's own global.json instead of the
+      # one in the caller's repository.
+      working-directory: ${{ github.action_path }}
+      run: |
+        $toolPath = "$env:RUNNER_TEMP/dotnet-authors/tool/$env:VERSION"
+        $executable = Join-Path $toolPath ($IsWindows ? 'dotnet-authors.exe' : 'dotnet-authors')
+        if (Test-Path -LiteralPath $executable) {
+            Write-Output "dotnet-authors v$env:VERSION is already installed into `"$toolPath`"."
+        } else {
+            dotnet tool install FVNever.DotNetAuthors --version $env:VERSION --tool-path $toolPath
+            if ($LASTEXITCODE -ne 0) { throw "dotnet tool install failed with exit code $LASTEXITCODE." }
+        }
+      env:
+        VERSION: ${{ inputs.version }}
+
+    - name: Build dotnet-authors
+      if: inputs.build-from-source == 'true'
+      shell: pwsh
+      # Build from the action directory, so the SDK version is resolved from the action's own global.json instead of the
+      # one in the caller's repository.
+      working-directory: ${{ github.action_path }}
+      run: |
+        dotnet build ../DotNetAuthors/DotNetAuthors.fsproj --configuration Release --output "$env:RUNNER_TEMP/dotnet-authors/source"
+        if ($LASTEXITCODE -ne 0) { throw "dotnet build failed with exit code $LASTEXITCODE." }
+
+    - name: Run dotnet-authors
+      shell: pwsh
+      # Runs in the caller's repository root. The tool is started without the .NET SDK (either via its own executable or
+      # via "dotnet <dll>"), so no global.json is consulted.
+      run: |
+        $arguments = @('authors', '--source', $env:SOURCE, '--format', $env:FORMAT)
+        if ($env:OUTPUT) { $arguments += @('--output', $env:OUTPUT) }
+        if ($env:VERIFY -eq 'true') { $arguments += '--verify' }
+        if ($env:INCLUDE_FILES -eq 'true') { $arguments += '--include-files' }
+
+        if ($env:BUILD_FROM_SOURCE -eq 'true') {
+            dotnet "$env:RUNNER_TEMP/dotnet-authors/source/DotNetAuthors.dll" @arguments
+        } else {
+            $toolPath = "$env:RUNNER_TEMP/dotnet-authors/tool/$env:VERSION"
+            & (Join-Path $toolPath ($IsWindows ? 'dotnet-authors.exe' : 'dotnet-authors')) @arguments
+        }
+        exit $LASTEXITCODE
+      env:
+        SOURCE: ${{ inputs.source }}
+        FORMAT: ${{ inputs.format }}
+        OUTPUT: ${{ inputs.output }}
+        VERIFY: ${{ inputs.verify }}
+        INCLUDE_FILES: ${{ inputs.include-files }}
+        BUILD_FROM_SOURCE: ${{ inputs.build-from-source }}
+        VERSION: ${{ inputs.version }}
