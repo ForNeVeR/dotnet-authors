@@ -41,7 +41,7 @@ Usage:
   - `--source git` collects the commit authors, with their emails as contact addresses.
   - `--source reuse` collects the copyright holders from the [REUSE][reuse.spec] metadata of the files, merging their copyright years and contact addresses (taken as-is).
   - `--output <file-path>` writes the JSON into the file (overwriting it) instead of the standard output.
-  - `--verify` (requires `--output`) doesn't write the file: instead, it checks that the file matches the current data (matching authors by name and contact set, and ignoring formatting and ordering). Exits with code 0 if it does, 1 if it doesn't (printing the differences), and 2 if the file can't be read or parsed.
+  - `--verify` (requires `--output`) doesn't write the file: instead, it checks that the file matches the current data (matching authors by name and contact set, and ignoring formatting and ordering). Exits with code 0 if it does, 3 if it doesn't (printing the differences), and 4 if the file can't be read or parsed.
   - `--include-files` adds the list of files authored by each author.
 
   Output example:
@@ -50,6 +50,8 @@ Usage:
   ```
   The `years` field is only printed for `--source reuse`, and `files` only with `--include-files`.
 - `dotnet authors commits [file]` - print commits contributed to a file (or all files in repo by default).
+
+Exit codes: 0 on success, 1 on an unexpected error, 2 on invalid command-line arguments; `--verify` adds 3 and 4 (see above).
 
 Versioning Policy
 -----------------

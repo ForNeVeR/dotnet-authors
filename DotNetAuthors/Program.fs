@@ -14,6 +14,13 @@ open DotNetAuthors
 open Fenrir.Git
 open TruePath
 
+module private ExitCodes =
+    let Success = 0
+    let UnexpectedError = 1
+    let InvalidArguments = 2
+    let VerificationFailed = 3
+    let VerificationError = 4
+
 let private printVersion() =
     let version = Assembly.GetExecutingAssembly().GetName().Version |> nonNull
     printfn $"dotnet-authors v{version}"
@@ -65,11 +72,6 @@ let private withOutput (path: string | null) (write: TextWriter -> Task): Task =
         do! write writer
 }
 
-module private ExitCodes =
-    let Success = 0
-    let VerificationFailed = 1
-    let VerificationError = 2
-
 let private formatDifference(difference: Authors.AuthorDifference): string =
     match difference with
     | Authors.Missing name -> $"missing: {name}"
@@ -88,7 +90,11 @@ let private verifyAuthors (path: string) (expected: Json.AuthorsGroup): Task<int
                 return Error "the file contains an author entry without a name"
             | actual -> return Ok actual
         with
-        | :? IOException | :? UnauthorizedAccessException | :? JsonException as ex -> return Error ex.Message
+        | :? IOException
+        | :? UnauthorizedAccessException
+        | :? JsonException
+        | :? ArgumentException
+        | :? NotSupportedException as ex -> return Error ex.Message
     }
     match actual with
     | Error message ->
@@ -157,7 +163,7 @@ let private configureAuthors(command: Command): unit =
     let verifyOption =
         Option<bool>(
             "--verify",
-            Description = "Instead of writing the output file, check that it matches the current data. Requires --output. Exits with code 1 if the file doesn't match, and 2 if it can't be read.",
+            Description = "Instead of writing the output file, check that it matches the current data. Requires --output. Exits with code 3 if the file doesn't match, and 4 if it can't be read.",
             DefaultValueFactory = (fun _ -> false)
         )
     let includeFilesOption =
@@ -174,6 +180,10 @@ let private configureAuthors(command: Command): unit =
     command.Add verifyOption
     command.Add includeFilesOption
     command.Add fileArgument
+    outputOption.Validators.Add(fun result ->
+        if String.IsNullOrWhiteSpace(result.GetValueOrDefault<string>()) then
+            result.AddError "The --output option requires a file path."
+    )
     verifyOption.Validators.Add(fun result ->
         if result.GetValueOrDefault<bool>() && isNull(result.GetResult outputOption) then
             result.AddError "The --verify option requires --output."
@@ -229,4 +239,14 @@ let private createRootCommand() =
 
 [<EntryPoint>]
 let main(args: string[]): int =
-    createRootCommand().Parse(args).InvokeAsync().GetAwaiter().GetResult()
+    let parseResult = createRootCommand().Parse args
+    let configuration = InvocationConfiguration(EnableDefaultExceptionHandler = false)
+    try
+        let exitCode = parseResult.InvokeAsync(configuration).GetAwaiter().GetResult()
+        match parseResult.Action with
+        // The parse error exit code isn't configurable, so override it here.
+        | :? ParseErrorAction -> ExitCodes.InvalidArguments
+        | _ -> exitCode
+    with ex ->
+        eprintfn $"Unhandled exception: {ex}"
+        ExitCodes.UnexpectedError
