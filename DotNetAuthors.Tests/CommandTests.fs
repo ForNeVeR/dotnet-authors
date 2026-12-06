@@ -48,8 +48,10 @@ let ``authors-to-metadata works correctly``(): Task = task {
     Assert.Equal(
         ReuseFileEntry(
             readMePath,
-            ImmutableArray.Create "2014-2025 LogList contributors <https://github.com/codingteam/loglist>",
-            ImmutableArray.Create(CopyrightNotice.Parse "MIT")
+            ImmutableArray.Create "MIT",
+            ImmutableArray.Create(
+                CopyrightNotice.Parse "2014-2025 LogList contributors <https://github.com/codingteam/loglist>"
+            )
         ), readMeFileData
     )
 }
