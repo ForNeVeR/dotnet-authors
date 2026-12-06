@@ -7,6 +7,7 @@ open System.CommandLine
 open System.CommandLine.Invocation
 open System.IO
 open System.Reflection
+open System.Text.Json
 open System.Threading
 open System.Threading.Tasks
 open DotNetAuthors
@@ -31,7 +32,7 @@ let private printFilteredCommits filter: Task = task {
     )
 }
 
-let private printGitAuthors (output: TextWriter) filter includeFiles: Task = task {
+let private collectGitAuthors filter includeFiles: Task<Json.AuthorsGroup> = task {
     let repository = Git.Repository AbsolutePath.CurrentWorkingDirectory
     let! headCommit = Refs.ReadHead repository.DotGit
     let! fileAuthors = Git.GetAuthorsPerFile repository (nonNull headCommit).CommitObjectId
@@ -47,14 +48,14 @@ let private printGitAuthors (output: TextWriter) filter includeFiles: Task = tas
                 Authors.Authorship.File = kvp.Key
             })
         )
-    let authors = Authors.Aggregate false includeFiles records
-    fprintfn output $"%s{Json.Serialize authors}"
+    return Authors.Aggregate false includeFiles records
 }
 
-let private printReuseAuthors (output: TextWriter) filter includeFiles: Task = task {
-    let! authors = Reuse.CollectAuthors AbsolutePath.CurrentWorkingDirectory filter includeFiles
-    fprintfn output $"%s{Json.Serialize authors}"
-}
+let private collectReuseAuthors filter includeFiles: Task<Json.AuthorsGroup> =
+    Reuse.CollectAuthors AbsolutePath.CurrentWorkingDirectory filter includeFiles
+
+let private writeAuthors (output: TextWriter) (authors: Json.AuthorsGroup): Task =
+    output.WriteLineAsync(Json.Serialize authors)
 
 let private withOutput (path: string | null) (write: TextWriter -> Task): Task = task {
     match path with
@@ -62,6 +63,47 @@ let private withOutput (path: string | null) (write: TextWriter -> Task): Task =
     | path ->
         use writer = File.CreateText path
         do! write writer
+}
+
+module private ExitCodes =
+    let Success = 0
+    let VerificationFailed = 1
+    let VerificationError = 2
+
+let private formatDifference(difference: Authors.AuthorDifference): string =
+    match difference with
+    | Authors.Missing name -> $"missing: {name}"
+    | Authors.Unexpected name -> $"unexpected: {name}"
+    | Authors.Changed name -> $"changed: {name}"
+    | Authors.Duplicate name -> $"duplicate: {name}"
+
+let private verifyAuthors (path: string) (expected: Json.AuthorsGroup): Task<int> = task {
+    let! actual = task {
+        try
+            let! json = File.ReadAllTextAsync path
+            match Json.Deserialize<Json.AuthorsGroup> json with
+            | null -> return Error "the file contains no author data"
+            | actual when isNull(box actual.Authors) -> return Error "the file contains no author list"
+            | actual when actual.Authors |> Array.exists(fun author -> isNull(box author) || isNull(box author.Name)) ->
+                return Error "the file contains an author entry without a name"
+            | actual -> return Ok actual
+        with
+        | :? IOException | :? UnauthorizedAccessException | :? JsonException as ex -> return Error ex.Message
+    }
+    match actual with
+    | Error message ->
+        eprintfn $"Cannot verify file {path}: {message}"
+        return ExitCodes.VerificationError
+    | Ok actual ->
+        let differences = Authors.Compare expected actual
+        if differences.Length = 0 then
+            return ExitCodes.Success
+        else
+            eprintfn $"File {path} does not match the current data:"
+            for difference in differences do
+                eprintfn $"  {formatDifference difference}"
+            eprintfn "Run the command without --verify to update it."
+            return ExitCodes.VerificationFailed
 }
 
 let private repoRelativeFileExists(path: LocalPath) =
@@ -112,6 +154,12 @@ let private configureAuthors(command: Command): unit =
             "--output",
             Description = "Path to the file to write the output to. If omitted, the output is printed to the standard output."
         )
+    let verifyOption =
+        Option<bool>(
+            "--verify",
+            Description = "Instead of writing the output file, check that it matches the current data. Requires --output. Exits with code 1 if the file doesn't match, and 2 if it can't be read.",
+            DefaultValueFactory = (fun _ -> false)
+        )
     let includeFilesOption =
         Option<bool>(
             "--include-files",
@@ -123,14 +171,20 @@ let private configureAuthors(command: Command): unit =
     command.Add sourceOption
     command.Add formatOption
     command.Add outputOption
+    command.Add verifyOption
     command.Add includeFilesOption
     command.Add fileArgument
-    command.SetAction(Func<ParseResult, CancellationToken, Task>(fun parseResult _ ->
+    verifyOption.Validators.Add(fun result ->
+        if result.GetValueOrDefault<bool>() && isNull(result.GetResult outputOption) then
+            result.AddError "The --verify option requires --output."
+    )
+    command.SetAction(Func<ParseResult, CancellationToken, Task<int>>(fun parseResult _ -> task {
         let file = parseResult.GetValue fileArgument
         let includeFiles = parseResult.GetRequiredValue includeFilesOption
-        withOutput (parseResult.GetValue outputOption) (fun output ->
+        let outputPath = parseResult.GetValue outputOption
+        let! authors =
             match parseResult.GetValue sourceOption with
-            | "git" -> printGitAuthors output (fileFilter file) includeFiles
+            | "git" -> collectGitAuthors (fileFilter file) includeFiles
             | "reuse" ->
                 let filter =
                     match file with
@@ -138,10 +192,14 @@ let private configureAuthors(command: Command): unit =
                     | file ->
                         let filePath = LocalPath file
                         fun path -> path = filePath
-                printReuseAuthors output filter includeFiles
+                collectReuseAuthors filter includeFiles
             | other -> failwith $"Unsupported source: {other}."
-        )
-    ))
+        if parseResult.GetRequiredValue verifyOption then
+            return! verifyAuthors (nonNull outputPath) authors
+        else
+            do! withOutput outputPath (fun output -> writeAuthors output authors)
+            return ExitCodes.Success
+    }))
 
 type private PrintVersionAction() =
     inherit SynchronousCommandLineAction()

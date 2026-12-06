@@ -15,6 +15,7 @@ SPDX-License-Identifier: MIT
         <Compile Include="TestFramework.fs" />
         <Compile Include="CommitTraversalTests.fs" />
         <Compile Include="ReuseTests.fs" />
+        <Compile Include="AuthorsTests.fs" />
     </ItemGroup>
 
     <ItemGroup>

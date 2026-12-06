@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog][keep-a-changelog], and this project ad
   - `authors --source git --format json` to print the commit authors of these files in JSON format,
   - `authors --source reuse --format json` to print the copyright holders (with their copyright years and contact addresses) collected from the REUSE metadata of the files in JSON format,
   - `authors --output <file-path>` to write the JSON into a file instead of the standard output,
+  - `authors --output <file-path> --verify` to check that a previously written file is up to date,
   - `authors --include-files` to include the list of authored files into each author entry.
 
   `authors` is the default command, so it may be omitted: e.g., `dotnet authors --source reuse --format json`.

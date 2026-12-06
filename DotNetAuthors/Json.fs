@@ -31,3 +31,5 @@ let Options =
     )
 
 let Serialize<'T>(value: 'T): string = JsonSerializer.Serialize(value, Options)
+
+let Deserialize<'T when 'T: not struct and 'T: not null>(json: string): 'T | null = JsonSerializer.Deserialize<'T>(json, Options)

@@ -37,10 +37,11 @@ Always run the program from the repository root.
 Usage:
 - `dotnet authors --version` - print the program version.
 - `dotnet authors --help` (or `-h`, `-?`) - print the help message; also works for a command, e.g. `dotnet authors commits --help`.
-- `dotnet authors [authors] --source <git|reuse> --format json [--output <file-path>] [--include-files] [file]` - print authors contributed to a file (or all files in repo by default) in JSON format. `authors` is the default command, so it may be omitted. `--format json` is mandatory (and the only supported format for now).
+- `dotnet authors [authors] --source <git|reuse> --format json [--output <file-path> [--verify]] [--include-files] [file]` - print authors contributed to a file (or all files in repo by default) in JSON format. `authors` is the default command, so it may be omitted. `--format json` is mandatory (and the only supported format for now).
   - `--source git` collects the commit authors, with their emails as contact addresses.
   - `--source reuse` collects the copyright holders from the [REUSE][reuse.spec] metadata of the files, merging their copyright years and contact addresses (taken as-is).
   - `--output <file-path>` writes the JSON into the file (overwriting it) instead of the standard output.
+  - `--verify` (requires `--output`) doesn't write the file: instead, it checks that the file matches the current data (ignoring formatting and the order of authors). Exits with code 0 if it does, 1 if it doesn't (printing the differences), and 2 if the file can't be read or parsed.
   - `--include-files` adds the list of files authored by each author.
 
   Output example:

@@ -4,6 +4,7 @@
 
 module DotNetAuthors.Authors
 
+open System.Collections.Generic
 open DotNetAuthors.Json
 open FVNever.Reuse
 open TruePath
@@ -68,3 +69,39 @@ let Aggregate (includeYears: bool) (includeFiles: bool) (records: Authorship seq
         |> Seq.sortBy _.Name
         |> Seq.toArray
     { Authors = authors }
+
+/// A difference between the expected and the actual author data.
+type AuthorDifference =
+    /// The author is expected but absent from the actual data.
+    | Missing of name: string
+    /// The author is present in the actual data but not expected.
+    | Unexpected of name: string
+    /// The author is present in both, but with different contents.
+    | Changed of name: string
+    /// The actual data lists the author more than once.
+    | Duplicate of name: string
+
+/// <summary>Compares the author data, matching the authors by name and ignoring their order.</summary>
+/// <param name="expected">The expected author data.</param>
+/// <param name="actual">The actual author data to check.</param>
+/// <returns>The differences found; empty if the data match.</returns>
+let Compare (expected: AuthorsGroup) (actual: AuthorsGroup): AuthorDifference[] =
+    let differences = ResizeArray()
+    let actualByName = Dictionary<string, Author>()
+    for author in actual.Authors do
+        if not(actualByName.TryAdd(author.Name, author)) then
+            differences.Add(Duplicate author.Name)
+
+    let processedNames = HashSet<string>()
+    for author in expected.Authors do
+        processedNames.Add author.Name |> ignore
+        match actualByName.TryGetValue author.Name with
+        | false, _ -> differences.Add(Missing author.Name)
+        | true, actualAuthor when actualAuthor <> author -> differences.Add(Changed author.Name)
+        | true, _ -> ()
+
+    for author in actual.Authors do
+        if processedNames.Add author.Name then
+            differences.Add(Unexpected author.Name)
+
+    differences.ToArray()
