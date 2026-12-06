@@ -31,10 +31,32 @@ let ``Author order is ignored``(): unit =
 
 [<Fact>]
 let ``Missing, unexpected and changed authors are reported``(): unit =
-    let changedAlice = { Alice with Contact = [| "alice@example.org" |] }
+    let changedAlice = { Alice with Years = [| "2023-2026" |] }
     Assert.Equal<AuthorDifference>(
         [| Changed "Alice"; Missing "Bob"; Unexpected "Carol" |],
         Compare (Group [| Alice; Bob |]) (Group [| changedAlice; Carol |])
+    )
+
+[<Fact>]
+let ``Changed contacts make a different author``(): unit =
+    let changedAlice = { Alice with Contact = [| "alice@example.org" |] }
+    Assert.Equal<AuthorDifference>(
+        [| Missing "Alice"; Unexpected "Alice" |],
+        Compare (Group [| Alice |]) (Group [| changedAlice |])
+    )
+
+[<Fact>]
+let ``Authors with identical names are distinguished by contact``(): unit =
+    let workAlice = { Alice with Contact = [| "alice@work.example"; "a@example.org" |]; Files = [| "b.txt" |] }
+    let expected = Group [| Alice; workAlice |]
+
+    let reordered = { workAlice with Contact = Array.rev workAlice.Contact }
+    Assert.Empty(Compare expected (Group [| reordered; Alice |]))
+
+    let otherAlice = { Alice with Contact = [| "alice@other.example" |] }
+    Assert.Equal<AuthorDifference>(
+        [| Missing "Alice"; Unexpected "Alice" |],
+        Compare expected (Group [| Alice; otherAlice |])
     )
 
 [<Fact>]
@@ -43,3 +65,8 @@ let ``Duplicate authors are reported``(): unit =
         [| Duplicate "Alice" |],
         Compare (Group [| Alice; Bob |]) (Group [| Alice; Bob; Alice |])
     )
+
+[<Fact>]
+let ``Authors with identical names and different contacts are not duplicates``(): unit =
+    let otherAlice = { Alice with Contact = [| "alice@other.example" |] }
+    Assert.Empty(Compare (Group [| Alice; otherAlice |]) (Group [| Alice; otherAlice |]))

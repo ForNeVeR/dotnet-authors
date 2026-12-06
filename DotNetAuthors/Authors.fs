@@ -81,27 +81,42 @@ type AuthorDifference =
     /// The actual data lists the author more than once.
     | Duplicate of name: string
 
-/// <summary>Compares the author data, matching the authors by name and ignoring their order.</summary>
+/// Identifies an author: people with identical names are told apart by their contacts, regardless of contact order.
+type private AuthorKey = { Name: string; Contact: Set<string> }
+
+let private KeyOf(author: Author): AuthorKey =
+    // Deserialized data may lack the contact list despite the declared type.
+    let contact = if isNull(box author.Contact) then Set.empty else Set.ofArray author.Contact
+    { Name = author.Name; Contact = contact }
+
+/// Compares the authors with the same key, so the contact order is ignored.
+let private HaveSameContents (a: Author) (b: Author): bool =
+    { a with Contact = [||] } = { b with Contact = [||] }
+
+/// <summary>
+/// Compares the author data, matching the authors by name and set of contacts, and ignoring the order of authors.
+/// </summary>
 /// <param name="expected">The expected author data.</param>
 /// <param name="actual">The actual author data to check.</param>
 /// <returns>The differences found; empty if the data match.</returns>
 let Compare (expected: AuthorsGroup) (actual: AuthorsGroup): AuthorDifference[] =
     let differences = ResizeArray()
-    let actualByName = Dictionary<string, Author>()
+    let actualByKey = Dictionary<AuthorKey, Author>()
     for author in actual.Authors do
-        if not(actualByName.TryAdd(author.Name, author)) then
+        if not(actualByKey.TryAdd(KeyOf author, author)) then
             differences.Add(Duplicate author.Name)
 
-    let processedNames = HashSet<string>()
+    let processedKeys = HashSet<AuthorKey>()
     for author in expected.Authors do
-        processedNames.Add author.Name |> ignore
-        match actualByName.TryGetValue author.Name with
+        let key = KeyOf author
+        processedKeys.Add key |> ignore
+        match actualByKey.TryGetValue key with
         | false, _ -> differences.Add(Missing author.Name)
-        | true, actualAuthor when actualAuthor <> author -> differences.Add(Changed author.Name)
+        | true, actualAuthor when not(HaveSameContents actualAuthor author) -> differences.Add(Changed author.Name)
         | true, _ -> ()
 
     for author in actual.Authors do
-        if processedNames.Add author.Name then
+        if processedKeys.Add(KeyOf author) then
             differences.Add(Unexpected author.Name)
 
     differences.ToArray()
