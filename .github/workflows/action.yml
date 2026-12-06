@@ -1,0 +1,101 @@
+# SPDX-FileCopyrightText: 2026 Friedrich von Never <friedrich@fornever.me>
+#
+# SPDX-License-Identifier: MIT
+name: Action
+on:
+  push:
+    branches:
+    - main
+    - renovate/**
+  pull_request:
+    branches:
+    - main
+  schedule:
+  - cron: 0 0 * * 6
+  workflow_dispatch:
+jobs:
+  integration-test:
+    strategy:
+      matrix:
+        image:
+          - macos-26
+          - ubuntu-26.04
+          - windows-2025
+      fail-fast: false
+    runs-on: ${{ matrix.image }}
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    steps:
+      # The workspace root plays the role of a caller repository, and the action under test is checked out separately,
+      # so the caller's global.json can be changed without affecting the action's own one.
+      - name: Check out the caller repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Check out the action sources
+        uses: actions/checkout@v7
+        with:
+          path: action-source
+
+      # Pin the caller repository to an SDK that cannot build the action, to make sure the action doesn't use it.
+      - id: caller-sdk
+        name: Set up the caller's .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Pin the caller's .NET SDK
+        shell: pwsh
+        run: |
+          $globalJson = @{ sdk = @{ version = $env:SDK_VERSION; rollForward = 'disable' } } | ConvertTo-Json
+          Set-Content -LiteralPath global.json -Value $globalJson
+          $actualVersion = dotnet --version
+          if ($LASTEXITCODE -ne 0) { throw "dotnet --version failed with exit code $LASTEXITCODE." }
+          if (-not $actualVersion.StartsWith('10.')) {
+              throw "Expected the caller's .NET SDK to be pinned to version 10, got $actualVersion."
+          }
+          Write-Output "The caller's .NET SDK is pinned to version $actualVersion."
+        env:
+          SDK_VERSION: ${{ steps.caller-sdk.outputs.dotnet-version }}
+
+      - name: Generate the authors file
+        uses: ./action-source/action/
+        with:
+          source: git
+          verify: false
+          build-from-source: true
+      - name: Check the authors file
+        shell: pwsh
+        run: |
+          if (-not (Test-Path -LiteralPath authors.json)) {
+              throw "The authors file was not created in the repository root."
+          }
+          $authors = Get-Content -LiteralPath authors.json -Raw | ConvertFrom-Json
+          if ($authors.authors.Count -eq 0) {
+              throw "The authors file contains no authors."
+          }
+          Write-Output "The authors file contains $($authors.authors.Count) authors."
+
+      - name: Verify the authors file
+        uses: ./action-source/action/
+        with:
+          source: git
+          build-from-source: true
+
+      - name: Make the authors file stale
+        shell: pwsh
+        run: |
+          Set-Content -LiteralPath authors.json -Value '{ "authors": [] }'
+      - id: verify-stale
+        name: Verify the stale authors file
+        continue-on-error: true
+        uses: ./action-source/action/
+        with:
+          source: git
+          build-from-source: true
+      - name: Check that the stale authors file failed the verification
+        if: steps.verify-stale.outcome != 'failure'
+        shell: pwsh
+        run: throw "Expected the verification of the stale authors file to fail, got outcome `"$env:OUTCOME`"."
+        env:
+          OUTCOME: ${{ steps.verify-stale.outcome }}

@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog][keep-a-changelog], and this project ad
   - `authors --include-files` to include the list of authored files into each author entry.
 
   `authors` is the default command, so it may be omitted: e.g., `dotnet authors --source reuse --format json`.
+- GitHub action `ForNeVeR/dotnet-authors/action` to verify (by default) or generate the authors file. See the README file for details.
 
 ### Changed
 - The tool now requires .NET 11 runtime.

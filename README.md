@@ -53,6 +53,45 @@ Usage:
 
 Exit codes: 0 on success, 1 on an unexpected error, 2 on invalid command-line arguments; `--verify` adds 3 and 4 (see above).
 
+GitHub Action
+-------------
+The tool is also available as a GitHub action. By default, it verifies that the authors file (`authors.json` in the repository root) is up to date, failing the step if it isn't:
+```yaml
+jobs:
+  authors:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the sources
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # only required for the git source
+      - name: Verify the authors file
+        uses: ForNeVeR/dotnet-authors/action@v0.0.0
+        with:
+          source: git
+```
+
+To generate or update the file, run the tool locally (`dotnet authors --source git --format json --output authors.json`), or run the action with `verify: false`.
+
+### Inputs
+
+| Input               | Description                                                                                        | Required | Default        |
+|---------------------|----------------------------------------------------------------------------------------------------|----------|----------------|
+| `source`            | Source of the author information: `git` or `reuse` (see `--source` above).                         | Yes      |                |
+| `format`            | Output format. Only `json` is supported for now.                                                   | No       | `json`         |
+| `output`            | Path to the authors file, relative to the repository root. Empty string prints to standard output. | No       | `authors.json` |
+| `verify`            | Check that the authors file is up to date instead of writing it (see `--verify` above).            | No       | `true`         |
+| `include-files`     | Include the list of files authored by each author.                                                 | No       | `false`        |
+| `build-from-source` | Build the tool from the action sources instead of installing the NuGet package.                    | No       | `false`        |
+| `version`           | Version of the NuGet package to install (when `build-from-source` is `false`).                     | No       | `0.0.0`        |
+
+### Notes
+- The action runs the tool in the repository root (the default working directory), so the `output` path is resolved relative to it.
+- The action installs the .NET SDK it requires during its execution. This SDK doesn't depend on the `global.json` file in your repository (if any), but it modifies the environment of the subsequent steps, so it's recommended to isolate the action from other build steps in your CI.
+- The `git` source requires the full repository history, so check out the sources with `fetch-depth: 0`.
+- If the verification fails, the action prints the differences and fails the step (with exit code 3 if the file doesn't match the current data, and 4 if it can't be read).
+- `build-from-source: true` is primarily used for integration testing of the action itself.
+
 Versioning Policy
 -----------------
 This project's versioning follows the [Semantic Versioning 2.0.0][semver] specification.
