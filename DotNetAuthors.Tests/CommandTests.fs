@@ -32,7 +32,7 @@ let ``UpdateCopyrightStatements should not replace a contained entry``(): unit =
     failwithf "TODO"
 
 [<Fact>]
-let ``authors-to-metadata works correctly``(): Task = task {
+let ``WriteAuthorMetadata works correctly``(): Task = task {
     let configuration = {
         DefaultAuthorGroup = "LogList contributors <https://github.com/codingteam/loglist>"
     }

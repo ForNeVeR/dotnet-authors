@@ -18,7 +18,9 @@ The format is based on [Keep a Changelog][keep-a-changelog], and this project ad
   - `authors --source reuse --format json` to print the copyright holders (with their copyright years and contact addresses) collected from the REUSE metadata of the files in JSON format,
   - `authors --output <file-path>` to write the JSON into a file instead of the standard output,
   - `authors --output <file-path> --verify` to check that a previously written file is up to date,
-  - `authors --include-files` to include the list of authored files into each author entry.
+  - `authors --include-files` to include the list of authored files into each author entry,
+  - `authors --source git --format reuse` to write the commit authors to the REUSE metadata of the files, according to the `dotnet-authors.yml` configuration file,
+  - `authors --source git --format reuse --verify` to check that the REUSE metadata of the files is up to date.
 
   `authors` is the default command, so it may be omitted: e.g., `dotnet authors --source reuse --format json`.
 - GitHub action `ForNeVeR/dotnet-authors/action` to verify (by default) or generate the authors file. See the README file for details.

@@ -138,6 +138,24 @@ let private fileCommand (name: string) (description: string) (print: (LocalPath 
     ))
     command
 
+let private writeAuthorMetadata(verify: bool): Task<int> = task {
+    let! configuration = Config.Read(AbsolutePath.CurrentWorkingDirectory / "dotnet-authors.yml")
+    let repository = Git.Repository AbsolutePath.CurrentWorkingDirectory
+    if verify then
+        let! patch = Commands.ComputeMetadataPatch(configuration, repository)
+        if patch.Length = 0 then
+            return ExitCodes.Success
+        else
+            eprintfn "The REUSE metadata of the following files does not match the current data:"
+            for entry in patch do
+                eprintfn $"  {entry.Path.RelativeTo repository.Root}"
+            eprintfn "Run the command without --verify to update it."
+            return ExitCodes.VerificationFailed
+    else
+        do! Commands.WriteAuthorMetadata(configuration, repository)
+        return ExitCodes.Success
+}
+
 /// Adds the authors options and action to the command. Creates new symbols on every call, since the same configuration
 /// is applied to both the root command (as the default one) and the explicit authors command.
 let private configureAuthors(command: Command): unit =
@@ -151,10 +169,10 @@ let private configureAuthors(command: Command): unit =
     let formatOption =
         Option<string>(
             "--format",
-            Description = "Output format. Only json is supported for now.",
+            Description = "Output format: json (print the authors) or reuse (write them to the REUSE metadata of the files, according to the configuration file \"./dotnet-authors.yml\"; requires --source git).",
             Required = true
         )
-    formatOption.AcceptOnlyFromAmong "json" |> ignore
+    formatOption.AcceptOnlyFromAmong("json", "reuse") |> ignore
     let outputOption =
         Option<string>(
             "--output",
@@ -163,7 +181,7 @@ let private configureAuthors(command: Command): unit =
     let verifyOption =
         Option<bool>(
             "--verify",
-            Description = "Instead of writing the output file, check that it matches the current data. Requires --output. Exits with code 3 if the file doesn't match, and 4 if it can't be read.",
+            Description = "Instead of writing the output, check that it matches the current data. Requires --output for --format json. Exits with code 3 if the output doesn't match, and 4 if it can't be read.",
             DefaultValueFactory = (fun _ -> false)
         )
     let includeFilesOption =
@@ -184,11 +202,32 @@ let private configureAuthors(command: Command): unit =
         if String.IsNullOrWhiteSpace(result.GetValueOrDefault<string>()) then
             result.AddError "The --output option requires a file path."
     )
-    verifyOption.Validators.Add(fun result ->
-        if result.GetValueOrDefault<bool>() && isNull(result.GetResult outputOption) then
-            result.AddError "The --verify option requires --output."
+    command.Validators.Add(fun result ->
+        let isJson = result.GetValue formatOption = "json"
+        let isReuse = result.GetValue formatOption = "reuse"
+        let hasOutput = not(isNull(result.GetResult outputOption))
+        let isSet(option: Option<bool>) =
+            match result.GetResult option with
+            | null -> false
+            | optionResult -> optionResult.GetValueOrDefault<bool>()
+        if isJson && isSet verifyOption && not hasOutput then
+            result.AddError "The --verify option requires --output for --format json."
+        if isReuse then
+            if hasOutput then
+                result.AddError "The --output option is not supported with --format reuse."
+            if result.GetValue sourceOption = "reuse" then
+                result.AddError "The --format reuse option requires --source git."
+            if isSet includeFilesOption then
+                result.AddError "The --include-files option is not supported with --format reuse."
+            if not(isNull(result.GetValue fileArgument)) then
+                result.AddError "The file argument is not supported with --format reuse."
     )
     command.SetAction(Func<ParseResult, CancellationToken, Task<int>>(fun parseResult _ -> task {
+        let verify = parseResult.GetRequiredValue verifyOption
+        match parseResult.GetValue formatOption with
+        | "reuse" -> return! writeAuthorMetadata verify
+        | _ ->
+
         let file = parseResult.GetValue fileArgument
         let includeFiles = parseResult.GetRequiredValue includeFilesOption
         let outputPath = parseResult.GetValue outputOption
@@ -204,18 +243,12 @@ let private configureAuthors(command: Command): unit =
                         fun path -> path = filePath
                 collectReuseAuthors filter includeFiles
             | other -> failwith $"Unsupported source: {other}."
-        if parseResult.GetRequiredValue verifyOption then
+        if verify then
             return! verifyAuthors (nonNull outputPath) authors
         else
             do! withOutput outputPath (fun output -> writeAuthors output authors)
             return ExitCodes.Success
     }))
-
-let private writeAuthorMetadata(): Task = task {
-    let! configuration = Config.Read(AbsolutePath.CurrentWorkingDirectory / "dotnet-authors.yml")
-    let repository = Git.Repository AbsolutePath.CurrentWorkingDirectory
-    do! Commands.WriteAuthorMetadata(configuration, repository)
-}
 
 type private PrintVersionAction() =
     inherit SynchronousCommandLineAction()
@@ -228,7 +261,7 @@ type private PrintVersionAction() =
 let private createRootCommand() =
     let root = RootCommand "Maintain copyright and author information in a repository. Always run the program from the repository root. If no command is specified, authors is assumed."
     configureAuthors root
-    let authors = Command("authors", "Print authors contributed to a file (or all files in repo by default). This is the default command.")
+    let authors = Command("authors", "Print authors contributed to a file (or all files in repo by default), or write them to the REUSE metadata of the files. This is the default command.")
     configureAuthors authors
     root.Add authors
     root.Add(
@@ -237,13 +270,6 @@ let private createRootCommand() =
             "Print commits contributed to a file (or all files in repo by default)."
             printFilteredCommits
     )
-    let authorsToMetadata =
-        Command(
-            "authors-to-metadata",
-            "For all the files in the repository, process the authors according to the configuration file \"./dotnet-authors.yml\" and write them to REUSE metadata of each file."
-        )
-    authorsToMetadata.SetAction(Func<ParseResult, CancellationToken, Task>(fun _ _ -> writeAuthorMetadata()))
-    root.Add authorsToMetadata
     for option in root.Options do
         match option with
         | :? VersionOption as versionOption -> versionOption.Action <- PrintVersionAction()

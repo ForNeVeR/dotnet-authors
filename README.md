@@ -37,12 +37,20 @@ Always run the program from the repository root.
 Usage:
 - `dotnet authors --version` - print the program version.
 - `dotnet authors --help` (or `-h`, `-?`) - print the help message; also works for a command, e.g. `dotnet authors commits --help`.
-- `dotnet authors [authors] --source <git|reuse> --format json [--output <file-path> [--verify]] [--include-files] [file]` - print authors contributed to a file (or all files in repo by default) in JSON format. `authors` is the default command, so it may be omitted. `--format json` is mandatory (and the only supported format for now).
+- `dotnet authors [authors] --source <git|reuse> --format json [--output <file-path> [--verify]] [--include-files] [file]` - print authors contributed to a file (or all files in repo by default) in JSON format. `authors` is the default command, so it may be omitted. `--format` is mandatory.
   - `--source git` collects the commit authors, with their emails as contact addresses.
   - `--source reuse` collects the copyright holders from the [REUSE][reuse.spec] metadata of the files, merging their copyright years and contact addresses (taken as-is).
   - `--output <file-path>` writes the JSON into the file (overwriting it) instead of the standard output.
   - `--verify` (requires `--output`) doesn't write the file: instead, it checks that the file matches the current data (matching authors by name and contact set, and ignoring formatting and ordering). Exits with code 0 if it does, 3 if it doesn't (printing the differences), and 4 if the file can't be read or parsed.
   - `--include-files` adds the list of files authored by each author.
+- `dotnet authors [authors] --source git --format reuse [--verify]` - write the commit authors to the [REUSE][reuse.spec] metadata of all the files in the repository, according to the configuration file `dotnet-authors.yml` in the repository root (see below). `--output`, `--include-files` and the file argument are not supported with this format.
+  - `--verify` doesn't update the files: instead, it checks that their metadata matches the current data. Exits with code 0 if it does, and 3 if it doesn't (printing the files to update).
+
+  Configuration file example:
+  ```yaml
+  # All the new contributions are assigned to this author group.
+  defaultAuthorGroup: "Example contributors <https://example.com/project>"
+  ```
 
   Output example:
   ```json

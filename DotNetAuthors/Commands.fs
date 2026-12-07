@@ -45,10 +45,11 @@ let private ApplyMetadata (metadata: ReuseFileEntry seq) = task {
         do! meta.UpdateFileContents()
 }
 
-let WriteAuthorMetadata(config: Config, repository: Git.Repository): Task = task {
+/// Returns the metadata entries that should be updated to reflect the current authors in the repository.
+let ComputeMetadataPatch(config: Config, repository: Git.Repository): Task<ReuseFileEntry[]> = task {
     let! headCommit = Refs.ReadHead repository.DotGit
     match headCommit with
-    | null -> failwithf $"Cannot determine HEAD commit in repository \"{repository.DotGit.Value}\"."
+    | null -> return failwithf $"Cannot determine HEAD commit in repository \"{repository.DotGit.Value}\"."
     | headCommit ->
 
     let! currentMetadata = ReuseDirectory.ReadEntries repository.Root
@@ -59,6 +60,11 @@ let WriteAuthorMetadata(config: Config, repository: Git.Repository): Task = task
         let contributors = kvp.Value
         mappedContributions.Add(path, contributors)
 
-    let patch = PatchMetadata currentMetadata mappedContributions
+    ignore config // TODO: Pass to UpdateCopyrightStatements once it's implemented.
+    return PatchMetadata currentMetadata mappedContributions |> Seq.toArray
+}
+
+let WriteAuthorMetadata(config: Config, repository: Git.Repository): Task = task {
+    let! patch = ComputeMetadataPatch(config, repository)
     return! ApplyMetadata patch
 }
