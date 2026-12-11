@@ -12,32 +12,86 @@ open FVNever.Reuse
 open Fenrir.Git
 open TruePath
 
-let UpdateCopyrightStatements (existingStatements: string seq) (contributors: GitContribution seq): option<seq<string>> =
-    failwithf "TODO"
-    // TODO: Go through the contributors, find a place for each in the existingStatements list.
-    // TODO: If any is not found, product a new item, while incorporating the existing items while required.
-    // TODO: Essentially, three modes for now:
-    // TODO: 1. No update
-    // TODO: 2. Year update
-    // TODO: 3. Update to group copyright owner, replacing the existing nodes
+let private YearBounds(item: CopyrightNotice.YearItem): int * int =
+    match item with
+    | :? CopyrightNotice.YearItem.SingleYear as y -> y.Year, y.Year
+    | :? CopyrightNotice.YearItem.YearRange as r -> min r.StartYear r.EndYear, max r.StartYear r.EndYear
+    | other -> failwithf $"Unknown year item: {other}."
 
+let private FormatYears(item: CopyrightNotice.YearItem): string =
+    match YearBounds item with
+    | start, finish when start = finish -> string start
+    | start, finish -> $"{start}-{finish}"
+
+/// <summary>
+/// Updates the copyright statements of a file to cover all the passed contributors.
+/// </summary>
+/// <remarks>
+/// For each contributor (identified by name and e-mail), the statements with the same holder name and contact address
+/// are looked up. If they already cover every contribution year, nothing is changed for this contributor. Otherwise,
+/// all of them are replaced by a single statement whose year range covers both the existing and the new years (in the
+/// position of the first of them); if there were no such statements, a new one is appended.
+/// </remarks>
+/// <returns>The updated copyright notices, or <c>None</c> if no update is required.</returns>
+let UpdateCopyrightStatements (existingNotices: CopyrightNotice seq)
+                              (contributors: GitContribution seq): CopyrightNotice[] =
+    // TODO: Support updating to the group copyright owner, replacing the existing statements.
+    let mutable notices = Seq.toArray existingNotices
+    let mutable changed = false
+    for (name, email), contributions in contributors |> Seq.groupBy(fun c -> c.Name, c.Email) do
+        let years = contributions |> Seq.map _.Date.Year |> Seq.distinct |> Seq.toArray
+        let isMatching (n: CopyrightNotice) = n.HolderName = name && n.ContactAddress = email
+        let existingYears = notices |> Seq.filter isMatching |> Seq.collect _.Years |> Seq.toArray
+        let isCovered year =
+            existingYears |> Array.exists(fun item ->
+                let start, finish = YearBounds item
+                start <= year && year <= finish
+            )
+        if not(Array.forall isCovered years) then
+            let newYears = years |> Seq.map(fun y -> CopyrightNotice.YearItem.SingleYear y :> CopyrightNotice.YearItem)
+            let merged =
+                match CopyrightNotice.YearItem.MergeExpansive(existingYears, newYears) with
+                | null -> failwithf $"Cannot determine the copyright years for {name} <{email}>."
+                | item -> item
+            let newNotice = CopyrightNotice.Parse $"{FormatYears merged} {name} <{email}>" // TODO: Make the CopyrightNotice constructor public in dotnet-reuse.
+            let result = ResizeArray(notices.Length + 1)
+            let mutable inserted = false
+            for notice in notices do
+                if not(isMatching notice) then result.Add notice
+                elif not inserted then
+                    result.Add newNotice
+                    inserted <- true
+            if not inserted then result.Add newNotice
+            notices <- result.ToArray()
+            changed <- true
+
+    if changed then notices else Array.empty
+
+/// <summary>
 /// Accepts data from files and from the metadata source; returns the collection of entries that should be updated.
+/// </summary>
+/// <remarks>
+/// Files without any metadata but with contributors get new entries (without license identifiers). Files with metadata
+/// but without contributors are left unchanged.
+/// </remarks>
 let PatchMetadata (metadata: ReuseFileEntry seq)
                   (authors: IReadOnlyDictionary<AbsolutePath, #seq<GitContribution>>): ReuseFileEntry seq =
     seq {
+        let coveredPaths = HashSet()
         for entry in metadata do
-            let existingCopyrights = entry.CopyrightNotices |> Seq.map string
-            let contributors = authors[entry.Path]
-            let updatedStatements = UpdateCopyrightStatements existingCopyrights contributors
-            match updatedStatements with
-            | None -> ()
-            | Some statements ->
-                let updated = ReuseFileEntry(
-                    entry.Path,
-                    LicenseIdentifiers = entry.LicenseIdentifiers,
-                    CopyrightNotices = (statements |> Seq.map CopyrightNotice.Parse |> ImmutableArray.ToImmutableArray)
-                )
-                yield updated
+            coveredPaths.Add entry.Path |> ignore
+            match authors.TryGetValue entry.Path with
+            | false, _ -> ()
+            | true, contributors ->
+                let notices = UpdateCopyrightStatements entry.CopyrightNotices contributors
+                if not <| Array.isEmpty notices then
+                    yield ReuseFileEntry(entry.Path, entry.LicenseIdentifiers, ImmutableArray.ToImmutableArray notices)
+
+        for KeyValue(path, contributors) in authors do
+            if not(coveredPaths.Contains path) then
+                let notices = UpdateCopyrightStatements Seq.empty contributors
+                if not <| Array.isEmpty notices then
+                    yield ReuseFileEntry(path, ImmutableArray<string>.Empty, ImmutableArray.ToImmutableArray notices)
     }
 
 let private ApplyMetadata (metadata: ReuseFileEntry seq) = task {

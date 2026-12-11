@@ -106,4 +106,4 @@ let ``PatchMetadata provides a correct patch``(): unit =
         )
     |]
 
-    Assert.Equal(expectedResult, PatchMetadata originalData authorData)
+    Assert.Equal(expectedResult, PatchMetadata originalData authorData |> Seq.sortBy _.Path.Value)
