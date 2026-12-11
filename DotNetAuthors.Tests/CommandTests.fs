@@ -32,6 +32,28 @@ let ``UpdateCopyrightStatements should not replace a contained entry``(): unit =
     failwithf "TODO"
 
 [<Fact>]
+let ``UpdateCopyrightStatements orders notices by first contribution date``(): unit =
+    let existing = [|
+        CopyrightNotice.Parse "2020 Zed <z@example.com>"
+        CopyrightNotice.Parse "2021 Bob <b@example.com>"
+        CopyrightNotice.Parse "2019 Alice <a@example.com>"
+    |]
+    let contribution name email year month =
+        { Name = name; Email = email; Date = DateTimeOffset(year, month, 1, 0, 0, 0, TimeSpan.Zero) }
+    let contributors = [|
+        contribution "Bob" "b@example.com" 2022 3
+        contribution "Alice" "a@example.com" 2023 1
+        contribution "Carol" "c@example.com" 2021 6
+    |]
+    let expected = [|
+        CopyrightNotice.Parse "2019-2023 Alice <a@example.com>"
+        CopyrightNotice.Parse "2020 Zed <z@example.com>"
+        CopyrightNotice.Parse "2021 Carol <c@example.com>"
+        CopyrightNotice.Parse "2021-2022 Bob <b@example.com>"
+    |]
+    Assert.Equal<CopyrightNotice>(expected, UpdateCopyrightStatements existing contributors)
+
+[<Fact>]
 let ``WriteAuthorMetadata works correctly``(): Task = task {
     let configuration = {
         DefaultAuthorGroup = "LogList contributors <https://github.com/codingteam/loglist>"

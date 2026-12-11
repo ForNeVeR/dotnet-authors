@@ -4,6 +4,7 @@
 
 module DotNetAuthors.Commands
 
+open System
 open System.Collections.Generic
 open System.Collections.Immutable
 open System.Threading.Tasks
@@ -23,25 +24,43 @@ let private FormatYears(item: CopyrightNotice.YearItem): string =
     | start, finish when start = finish -> string start
     | start, finish -> $"{start}-{finish}"
 
+type private HolderKey = (struct(string * (string | null)))
+
 /// <summary>
 /// Updates the copyright statements of a file to cover all the passed contributors.
 /// </summary>
 /// <remarks>
-/// For each contributor (identified by name and e-mail), the statements with the same holder name and contact address
-/// are looked up. If they already cover every contribution year, nothing is changed for this contributor. Otherwise,
-/// all of them are replaced by a single statement whose year range covers both the existing and the new years (in the
-/// position of the first of them); if there were no such statements, a new one is appended.
+/// <para>
+/// The existing notices are grouped by the copyright holder (name and contact address). For each contributor
+/// (identified by name and e-mail), the group with the same holder is looked up. If it already covers every
+/// contribution year, nothing is changed for this contributor. Otherwise, the whole group is replaced by a single
+/// notice whose year range covers both the existing and the new years; if there was no such group, a new one is added.
+/// </para>
+/// <para>
+/// If anything has been changed, the resulting notices are ordered by the first contribution date of their holder.
+/// Holders without any contribution years go first, in their original order.
+/// </para>
 /// </remarks>
-/// <returns>The updated copyright notices, or <c>None</c> if no update is required.</returns>
+/// <returns>The updated copyright notices, or an empty array if no update is required.</returns>
 let UpdateCopyrightStatements (existingNotices: CopyrightNotice seq)
                               (contributors: GitContribution seq): CopyrightNotice[] =
     // TODO: Support updating to the group copyright owner, replacing the existing statements.
-    let mutable notices = Seq.toArray existingNotices
+    let groups = OrderedDictionary<HolderKey, ResizeArray<CopyrightNotice>>()
+    for notice in existingNotices do
+        let key: HolderKey = struct(notice.HolderName, notice.ContactAddress)
+        match groups.GetValueOrDefault key with
+        | null -> groups.Add(key, ResizeArray [| notice |])
+        | group -> group.Add notice
+
     let mutable changed = false
-    for (name, email), contributions in contributors |> Seq.groupBy(fun c -> c.Name, c.Email) do
-        let years = contributions |> Seq.map _.Date.Year |> Seq.distinct |> Seq.toArray
-        let isMatching (n: CopyrightNotice) = n.HolderName = name && n.ContactAddress = email
-        let existingYears = notices |> Seq.filter isMatching |> Seq.collect _.Years |> Seq.toArray
+    for struct(name, email), contributions in contributors |> Seq.groupBy(fun c -> struct(c.Name, c.Email)) do
+        let key: HolderKey = struct(name, email)
+        let contributions = Seq.toArray contributions
+        let years = contributions |> Array.map _.Date.Year |> Array.distinct
+        let mutable group = Unchecked.defaultof<_>
+        let existingYears =
+            if groups.TryGetValue(key, &group) then group |> Seq.collect _.Years |> Seq.toArray
+            else Array.empty
         let isCovered year =
             existingYears |> Array.exists(fun item ->
                 let start, finish = YearBounds item
@@ -54,18 +73,26 @@ let UpdateCopyrightStatements (existingNotices: CopyrightNotice seq)
                 | null -> failwithf $"Cannot determine the copyright years for {name} <{email}>."
                 | item -> item
             let newNotice = CopyrightNotice.Parse $"{FormatYears merged} {name} <{email}>" // TODO: Make the CopyrightNotice constructor public in dotnet-reuse.
-            let result = ResizeArray(notices.Length + 1)
-            let mutable inserted = false
-            for notice in notices do
-                if not(isMatching notice) then result.Add notice
-                elif not inserted then
-                    result.Add newNotice
-                    inserted <- true
-            if not inserted then result.Add newNotice
-            notices <- result.ToArray()
+            groups[key] <- ResizeArray [| newNotice |]
             changed <- true
 
-    if changed then notices else Array.empty
+    if not changed then Array.empty
+    else
+        let years(notice: CopyrightNotice) =
+            let mutable minYear = None
+            let mutable maxYear = None
+            for item in notice.Years do
+                let start, finish = YearBounds item
+                if minYear.IsNone || start < minYear.Value then minYear <- Some start
+                if maxYear.IsNone || finish > maxYear.Value then maxYear <- Some finish
+
+            let defaultMin = Option.defaultValue Int32.MinValue
+            defaultMin minYear, defaultMin maxYear
+
+        groups
+        |> Seq.collect _.Value
+        |> Seq.sortBy(fun notice -> years notice, notice.HolderName, notice.ContactAddress)
+        |> Seq.toArray
 
 /// <summary>
 /// Accepts data from files and from the metadata source; returns the collection of entries that should be updated.
