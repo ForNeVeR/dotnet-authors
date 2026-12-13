@@ -78,8 +78,8 @@ let GetCommitsPerFile (repository: Repository)
     ProcessFiles repository startCommit mergeState
 
 let GetContributorsPerFile (repository: Repository)
-                      (startCommit: Sha1Hash)
-                      : Task<Dictionary<LocalPath, HashSet<GitContribution>>> =
+                           (startCommit: Sha1Hash)
+                           : Task<Dictionary<LocalPath, HashSet<GitContribution>>> =
     let mergeState (map: IDictionary<LocalPath, HashSet<GitContribution>>) newFiles (newCommit: Commit) =
         for file in newFiles do
             let set =
