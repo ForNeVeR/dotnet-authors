@@ -11,13 +11,32 @@ open FVNever.Reuse
 open TruePath
 open Xunit
 
+let private Contribution name email year =
+    { Name = name; Email = email; Date = DateTimeOffset(year, 1, 1, 0, 0, 0, TimeSpan.Zero) }
+
 [<Fact>]
 let ``UpdateCopyrightStatements should generate a new entry``(): unit =
-    failwithf "TODO"
+    let existing = Array.empty
+    let contributors = [|
+        Contribution "John" "john@example.com" 2020
+    |]
+    let expected = [|
+        CopyrightNotice.Parse "2020 John <john@example.com>"
+    |]
+    Assert.Equal<CopyrightNotice>(expected, UpdateCopyrightStatements existing contributors)
 
 [<Fact>]
 let ``UpdateCopyrightStatements should update the entry year``(): unit =
-    failwithf "TODO"
+    let existing = [|
+        CopyrightNotice.Parse "2020 John <john@example.com>"
+    |]
+    let contributors = [|
+        Contribution "John" "john@example.com" 2021
+    |]
+    let expected = [|
+        CopyrightNotice.Parse "2020-2021 John <john@example.com>"
+    |]
+    Assert.Equal<CopyrightNotice>(expected, UpdateCopyrightStatements existing contributors)
 
 [<Fact>]
 let ``UpdateCopyrightStatements should replace an entry with a group entry``(): unit =
@@ -25,11 +44,23 @@ let ``UpdateCopyrightStatements should replace an entry with a group entry``(): 
 
 [<Fact>]
 let ``UpdateCopyrightStatements should not replace an identical entry``(): unit =
-    failwithf "TODO"
+    let existing = [|
+        CopyrightNotice.Parse "2020 John <john@example.com>"
+    |]
+    let contributors = [|
+        Contribution "John" "john@example.com" 2020
+    |]
+    Assert.Empty(UpdateCopyrightStatements existing contributors)
 
 [<Fact>]
 let ``UpdateCopyrightStatements should not replace a contained entry``(): unit =
-    failwithf "TODO"
+    let existing = [|
+        CopyrightNotice.Parse "2020, 2026 John <john@example.com>"
+    |]
+    let contributors = [|
+        Contribution "John" "john@example.com" 2026
+    |]
+    Assert.Empty(UpdateCopyrightStatements existing contributors)
 
 [<Fact>]
 let ``UpdateCopyrightStatements orders notices by first contribution date``(): unit =
@@ -38,12 +69,10 @@ let ``UpdateCopyrightStatements orders notices by first contribution date``(): u
         CopyrightNotice.Parse "2021 Bob <b@example.com>"
         CopyrightNotice.Parse "2019 Alice <a@example.com>"
     |]
-    let contribution name email year month =
-        { Name = name; Email = email; Date = DateTimeOffset(year, month, 1, 0, 0, 0, TimeSpan.Zero) }
     let contributors = [|
-        contribution "Bob" "b@example.com" 2022 3
-        contribution "Alice" "a@example.com" 2023 1
-        contribution "Carol" "c@example.com" 2021 6
+        Contribution "Bob" "b@example.com" 2022
+        Contribution "Alice" "a@example.com" 2023
+        Contribution "Carol" "c@example.com" 2021
     |]
     let expected = [|
         CopyrightNotice.Parse "2019-2023 Alice <a@example.com>"
