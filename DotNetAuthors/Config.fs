@@ -17,8 +17,11 @@ type GroupingMode =
     /// The group author is introduced in case a new year has to be added to an existing author, or a new author has to
     /// be added.
     | GroupNewContributions = 2
+    /// Same as <see cref="F:DotNetAuthors.GroupingMode.GroupNewContributions"/>, and also removes the existing entries
+    /// of the authors who contribute in a new year, moving their years to the group author.
+    | GroupChangedAuthors = 3
     /// The contribution info of all the files is rewritten to only include the group author.
-    | GroupEverything = 3
+    | GroupEverything = 4
 
 // DTO for YAML deserialization
 [<AllowNullLiteral>]

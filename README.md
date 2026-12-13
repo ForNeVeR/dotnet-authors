@@ -59,6 +59,7 @@ Usage:
   - `NoGrouping` (default) - the group author is not used: the contributors are written as they are;
   - `GroupNewAuthors` - the group author is introduced instead of the new lines that would otherwise be added into the author list;
   - `GroupNewContributions` - the group author is introduced in case a new year has to be added to an existing author, or a new author has to be added;
+  - `GroupChangedAuthors` - same as `GroupNewContributions`, and also removes the existing entries of the authors who contribute in a new year, moving their years to the group author;
   - `GroupEverything` - the contribution info of all the files is rewritten to only include the group author.
 
   Output example:
