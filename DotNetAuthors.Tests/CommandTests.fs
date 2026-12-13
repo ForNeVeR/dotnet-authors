@@ -86,6 +86,7 @@ let ``UpdateCopyrightStatements orders notices by first contribution date``(): u
 let ``WriteAuthorMetadata works correctly``(): Task = task {
     let configuration = {
         DefaultAuthorGroup = "LogList contributors <https://github.com/codingteam/loglist>"
+        GroupingMode = GroupingMode.GroupEverything
     }
 
     let! repo = TestFramework.CloneLogList()

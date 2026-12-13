@@ -23,6 +23,11 @@ The format is based on [Keep a Changelog][keep-a-changelog], and this project ad
   - `authors --source git --format reuse --verify` to check that the REUSE metadata of the files is up to date.
 
   `authors` is the default command, so it may be omitted: e.g., `dotnet authors --source reuse --format json`.
+- Optional configuration file `dotnet-authors.yml` in the repository root, used by `authors --source git --format reuse`. It supports the following settings:
+  - `defaultAuthorGroup`: the group author, representing all the contributors of the project;
+  - `groupingMode`: how the contributions are attributed to the group author: `NoGrouping` (default), `GroupNewAuthors`, `GroupNewContributions`, or `GroupEverything`. Any mode other than `NoGrouping` requires `defaultAuthorGroup`.
+
+  See the README file for details.
 - GitHub action `ForNeVeR/dotnet-authors/action` to verify (by default) or generate the authors file. See the README file for details.
 
 ### Changed

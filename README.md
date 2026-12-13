@@ -48,9 +48,18 @@ Usage:
 
   Configuration file example:
   ```yaml
-  # All the new contributions are assigned to this author group.
+  # The group author: the copyright holder representing all the contributors of the project.
+  # Required if groupingMode is anything other than NoGrouping.
   defaultAuthorGroup: "Example contributors <https://example.com/project>"
+  # How the contributions are attributed to the group author. Optional, NoGrouping by default.
+  groupingMode: GroupNewContributions
   ```
+
+  The configuration file is optional: without it, the grouping mode is `NoGrouping` and there's no group author. The available grouping modes are:
+  - `NoGrouping` (default) - the group author is not used: the contributors are written as they are;
+  - `GroupNewAuthors` - the group author is introduced instead of the new lines that would otherwise be added into the author list;
+  - `GroupNewContributions` - the group author is introduced in case a new year has to be added to an existing author, or a new author has to be added;
+  - `GroupEverything` - the contribution info of all the files is rewritten to only include the group author.
 
   Output example:
   ```json
