@@ -1,9 +1,10 @@
-// SPDX-FileCopyrightText: 2025 Friedrich von Never <friedrich@fornever.me>
+// SPDX-FileCopyrightText: 2025-2026 Friedrich von Never <friedrich@fornever.me>
 //
 // SPDX-License-Identifier: MIT
 
 module DotNetAuthors.Tests.TestFramework
 
+open System
 open System.IO
 open System.Threading
 open System.Threading.Tasks
@@ -44,6 +45,14 @@ let RunGit(workDirectory: AbsolutePath, arguments: string[]) = task {
     return result
 }
 
+/// Restores the working tree of the repository to the exact state of the commit, removing any changes and untracked
+/// files left by the previous test runs.
+let private ResetTestRepository(path: AbsolutePath, hash: Sha1Hash) = task {
+    let! _ = RunGit(path, [| "reset"; "--hard"; hash.ToString() |])
+    let! _ = RunGit(path, [| "clean"; "-fdx" |])
+    return ()
+}
+
 let private CloneTestRepository(path: AbsolutePath, cloneUrl: string, hash: Sha1Hash)= task {
     Directory.CreateDirectory path.Value |> ignore
 
@@ -51,8 +60,7 @@ let private CloneTestRepository(path: AbsolutePath, cloneUrl: string, hash: Sha1
     let! _ = RunGit(path, [| "init" |])
     let! _ = RunGit(path, [| "remote"; "add"; "origin"; cloneUrl |])
     let! _ = RunGit(path, [| "fetch"; "origin"; hash.ToString() |])
-    let! _ = RunGit(path, [| "reset"; "--hard"; hash.ToString() |])
-    return ()
+    do! ResetTestRepository(path, hash)
 }
 
 let private DeleteDirectory(path: AbsolutePath) =
@@ -72,10 +80,12 @@ let private DeleteDirectory(path: AbsolutePath) =
 
     Directory.Delete(path.Value, recursive = true)
 
+let private SharedTestDataFolder = Temporary.SystemTempDirectory() / "DotNetAuthors.Tests"
+
 let private CloneTestRepo (name: string) (cloneUrl: string) (hash: Sha1Hash) = task {
     try
         do! AccessMutex.WaitAsync()
-        let repositoryPath = Temporary.SystemTempDirectory() / "DotNetAuthors.Tests" / name
+        let repositoryPath = SharedTestDataFolder / name
         if not <| Directory.Exists repositoryPath.Value then
             do! CloneTestRepository(repositoryPath, cloneUrl, hash)
         else
@@ -84,9 +94,38 @@ let private CloneTestRepo (name: string) (cloneUrl: string) (hash: Sha1Hash) = t
             if currentHash <> ValueSome hash then
                 DeleteDirectory repositoryPath
                 do! CloneTestRepository(repositoryPath, cloneUrl, hash)
+            else
+                do! ResetTestRepository(repositoryPath, hash)
         return repositoryPath
     finally
         AccessMutex.Release() |> ignore
+}
+
+/// Creates a new empty Git repository with the default branch "main" in a temporary directory.
+let CreateEmptyRepository(): Task<AbsolutePath> = task {
+    let path = SharedTestDataFolder / "generated" / string(Guid.NewGuid())
+    Directory.CreateDirectory path.Value |> ignore
+    let! _ = RunGit(path, [| "init"; "--initial-branch=main" |])
+    return path
+}
+
+/// Runs a Git command creating commits (e.g. "commit" or "merge") on behalf of the specified author.
+let RunGitAs (repository: AbsolutePath) (name: string) (email: string) (arguments: string[]) = task {
+    let! _ = RunGit(repository, [|
+        "-c"; $"user.name={name}"
+        "-c"; $"user.email={email}"
+        "-c"; "commit.gpgSign=false"
+        yield! arguments
+    |])
+    return ()
+}
+
+/// Commits all the changes in the working tree on behalf of the specified author, dated by the start of the year.
+let CommitAllAs (repository: AbsolutePath) (name: string) (email: string) (year: int) = task {
+    let! _ = RunGit(repository, [| "add"; "--all" |])
+    do! RunGitAs repository name email [|
+        "commit"; "--message"; $"Commit by {name}"; $"--date={year}-01-01T00:00:00Z"
+    |]
 }
 
 let CloneTeamExplorerEverywhere(): Task<AbsolutePath> =

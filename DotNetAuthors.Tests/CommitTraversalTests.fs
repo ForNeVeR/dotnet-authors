@@ -15,6 +15,7 @@ open Fenrir.Git
 open Meziantou.Extensions.Logging.Xunit
 open Microsoft.Extensions.Logging
 open TruePath
+open TruePath.SystemIo
 open Xunit
 open Xunit.Abstractions
 
@@ -26,6 +27,22 @@ type CommitTraversalTests(output: ITestOutputHelper) =
         let! result = RunGit(repo, [|"log"; "--oneline"|])
         let lines = result.StandardOutput.Trim().Split '\n'
         return lines.Length
+    }
+
+    let WriteFile (repository: AbsolutePath) (name: string) (content: string) =
+        (repository / name).WriteAllTextAsync content
+
+    let DeleteFile (repository: AbsolutePath) (name: string) =
+        (repository / name).Delete()
+
+    let ContributorNamesPerFile(repository: AbsolutePath) = task {
+        let! head = Refs.ReadHead(LocalPath repository / ".git")
+        let! contributors = Git.GetContributorsPerFile (Git.Repository repository) (nonNull head).CommitObjectId
+        return
+            contributors
+            |> Seq.map(fun kvp -> kvp.Key.Value, kvp.Value |> Seq.map _.Name |> Seq.sort |> Seq.toArray)
+            |> Seq.sortBy fst
+            |> Seq.toArray
     }
 
     [<Fact>]
@@ -54,6 +71,53 @@ type CommitTraversalTests(output: ITestOutputHelper) =
         Assert.Equivalent([| rootCommit; secondCommit |], contributingCommits[LocalPath "README.md"])
         Assert.Equal([| secondCommit |], contributingCommits[LocalPath ".gitignore"])
         Assert.Equal([| secondCommit |], contributingCommits[LocalPath "build/.gitignore"])
+    }
+
+    [<Fact>]
+    member _.``Contributors of deleted and recreated files are forgotten``(): Task = task {
+        let! repo = CreateEmptyRepository()
+        do! WriteFile repo "a.txt" "a1"
+        do! WriteFile repo "b.txt" "b1"
+        do! CommitAllAs repo "Alice" "alice@example.com" 2020
+        DeleteFile repo "b.txt"
+        do! CommitAllAs repo "Bob" "bob@example.com" 2021
+        do! WriteFile repo "a.txt" "a2"
+        do! CommitAllAs repo "Carol" "carol@example.com" 2022
+        do! WriteFile repo "b.txt" "b2"
+        do! CommitAllAs repo "Dave" "dave@example.com" 2023
+
+        let! result = ContributorNamesPerFile repo
+        Assert.Equal<string * string[]>(
+            [|
+                "a.txt", [| "Alice"; "Carol" |]
+                "b.txt", [| "Dave" |]
+            |],
+            result
+        )
+    }
+
+    [<Fact>]
+    member _.``Merge commits without own changes are not credited``(): Task = task {
+        let! repo = CreateEmptyRepository()
+        do! WriteFile repo "a.txt" "a1"
+        do! WriteFile repo "b.txt" "b1"
+        do! CommitAllAs repo "Alice" "alice@example.com" 2020
+        let! _ = RunGit(repo, [| "checkout"; "-b"; "feature" |])
+        do! WriteFile repo "a.txt" "a2"
+        do! CommitAllAs repo "Bob" "bob@example.com" 2021
+        let! _ = RunGit(repo, [| "checkout"; "main" |])
+        do! WriteFile repo "b.txt" "b2"
+        do! CommitAllAs repo "Carol" "carol@example.com" 2022
+        do! RunGitAs repo "Dave" "dave@example.com" [| "merge"; "--no-ff"; "--message"; "Merge"; "feature" |]
+
+        let! result = ContributorNamesPerFile repo
+        Assert.Equal<string * string[]>(
+            [|
+                "a.txt", [| "Alice"; "Bob" |]
+                "b.txt", [| "Alice"; "Carol" |]
+            |],
+            result
+        )
     }
 
     [<Fact>]
