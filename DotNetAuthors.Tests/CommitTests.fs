@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 Friedrich von Never <friedrich@fornever.me>
+// SPDX-FileCopyrightText: 2025-2026 Friedrich von Never <friedrich@fornever.me>
 //
 // SPDX-License-Identifier: MIT
 
@@ -36,12 +36,13 @@ let ``Commit parser without author``(): unit =
         "Some test changes"
     |] Array.empty
 
-let private time = DateTimeOffset(2025, 10, 1, 0, 0, 0, TimeSpan.FromHours -5)
+let private timestamp = 1457067600
+let private time = DateTimeOffset(2016, 3, 4, 0, 0, 0, TimeSpan.FromHours -5)
 
 [<Fact>]
 let ``Commit parser without name``(): unit =
     doTest [|
-        "author  <friedrich@fornever.me> 1457121723 -0500"
+        $"author  <friedrich@fornever.me> %d{timestamp} -0500"
         ""
         "Some test changes"
     |] [| time, "", "friedrich@fornever.me" |]
@@ -49,7 +50,7 @@ let ``Commit parser without name``(): unit =
 [<Fact>]
 let ``Commit parser without email``(): unit =
     doTest [|
-        "author Friedrich von Never <> 1457121723 -0500"
+        $"author Friedrich von Never <> %d{timestamp} -0500"
         ""
         "Some test changes"
     |] [| time, "Friedrich von Never", "" |]
@@ -58,9 +59,9 @@ let ``Commit parser without email``(): unit =
 let ``Commit parser without name and email``(): unit =
     let ex = Assert.Throws(fun() ->
         doTest [|
-            "author 1457121723 -0500"
+            $"author %d{timestamp} -0500"
             ""
             "Initial source commit"
         |] [| time, "Friedrich von Never", "" |]
     )
-    Assert.Equal("Invalid commit author line: author 1457121723 -0500", ex.Message)
+    Assert.Equal($"Invalid commit author line: author %d{timestamp} -0500", ex.Message)
