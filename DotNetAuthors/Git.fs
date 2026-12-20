@@ -36,13 +36,26 @@ let ReadCommits (logger: ILogger) (repository: Repository): Task<string[]> = tas
         |> AsyncSeq.toArrayAsync
 }
 
+/// Reads the full list of files (with their blob hashes) in the tree of the commit.
+let private ReadFiles (index: PackIndex)
+                      (dotGit: LocalPath)
+                      (hash: Sha1Hash): Task<IReadOnlyDictionary<LocalPath, Sha1Hash>> = task {
+    let! commit = Commits.ReadCommit(index, dotGit, hash)
+    let! tree = Trees.ReadFull index dotGit commit
+    return tree.Files
+}
+
 /// <summary>
 /// Walks the history starting from <paramref name="startCommit"/>, and calls <paramref name="mergeState"/> for every
-/// commit with the paths it changed. Only the paths that still lead to a file existing in the start commit are
-/// reported: the history of deleted files, and the history preceding the creation of a file, is ignored.
+/// commit with the paths it changed. Only the paths from <paramref name="files"/> that still lead to a file existing in
+/// the start commit are reported: the history of deleted files, and the history preceding the creation of a file, is
+/// ignored. The walk stops as soon as the histories of all the requested files are exhausted.
 /// </summary>
+/// <param name="files">The paths (relative to the repository root) to process. The paths not present in the start
+/// commit are ignored, and so are the duplicates.</param>
 let private ProcessFiles (repository: Repository)
                          (startCommit: Sha1Hash)
+                         (files: LocalPath seq)
                          mergeState = task {
     return! Lifetime.UsingAsync(fun lt -> task {
         let index = PackIndex(lt, repository.DotGit)
@@ -53,18 +66,18 @@ let private ProcessFiles (repository: Repository)
             match trees.TryGetValue hash with
             | true, files -> return files
             | false, _ ->
-                let! commit = Commits.ReadCommit(index, repository.DotGit, hash)
-                let! tree = Trees.ReadFull index repository.DotGit commit
-                trees.Add(hash, tree.Files)
-                return tree.Files
+                let! files = ReadFiles index repository.DotGit hash
+                trees.Add(hash, files)
+                return files
         }
 
         // For every commit to process: the paths (as named in that commit) that still lead to a file in the start
         // commit. Contains no empty sets.
         let pending = Dictionary<Sha1Hash, HashSet<LocalPath>>()
         let! startFiles = readFiles startCommit
-        if startFiles.Count > 0 then
-            pending.Add(startCommit, HashSet startFiles.Keys)
+        let startPaths = files |> Seq.filter startFiles.ContainsKey |> HashSet
+        if startPaths.Count > 0 then
+            pending.Add(startCommit, startPaths)
 
         // TraverseCommits guarantees that a commit is returned before any of its parents, so by the time a commit is
         // reached, all of its children have already contributed to its pending paths.
@@ -104,8 +117,29 @@ let private ProcessFiles (repository: Repository)
     })
 }
 
+/// Same as <see cref="ProcessFiles"/>, for all the files existing in the start commit.
+let private ProcessAllFiles (repository: Repository)
+                            (startCommit: Sha1Hash)
+                            mergeState = task {
+    let! startFiles = Lifetime.UsingAsync(fun lt -> task {
+        let index = PackIndex(lt, repository.DotGit)
+        return! ReadFiles index repository.DotGit startCommit
+    })
+    return! ProcessFiles repository startCommit startFiles.Keys mergeState
+}
+
+let private Process (repository: Repository)
+                    (startCommit: Sha1Hash)
+                    (files: LocalPath seq option)
+                    mergeState =
+    match files with
+    | Some files -> ProcessFiles repository startCommit files mergeState
+    | None -> ProcessAllFiles repository startCommit mergeState
+
+/// <param name="files">The files to process, or <c>None</c> to process all the files of the start commit.</param>
 let GetCommitsPerFile (repository: Repository)
                       (startCommit: Sha1Hash)
+                      (files: LocalPath seq option)
                       : Task<Dictionary<LocalPath, ResizeArray<Sha1Hash>>> =
     let mergeState (map: IDictionary<LocalPath, ResizeArray<Sha1Hash>>) newFiles (newCommit: Commit) =
         for file in newFiles do
@@ -118,10 +152,12 @@ let GetCommitsPerFile (repository: Repository)
                     array
             array.Add newCommit.Hash
 
-    ProcessFiles repository startCommit mergeState
+    Process repository startCommit files mergeState
 
+/// <param name="files">The files to process, or <c>None</c> to process all the files of the start commit.</param>
 let GetContributorsPerFile (repository: Repository)
                            (startCommit: Sha1Hash)
+                           (files: LocalPath seq option)
                            : Task<Dictionary<LocalPath, HashSet<GitContribution>>> =
     let mergeState (map: IDictionary<LocalPath, HashSet<GitContribution>>) newFiles (newCommit: Commit) =
         for file in newFiles do
@@ -135,4 +171,4 @@ let GetContributorsPerFile (repository: Repository)
             GetContributors newCommit
             |> Seq.iter(set.Add >> ignore)
 
-    ProcessFiles repository startCommit mergeState
+    Process repository startCommit files mergeState

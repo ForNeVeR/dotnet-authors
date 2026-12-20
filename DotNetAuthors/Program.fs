@@ -25,10 +25,26 @@ let private printVersion() =
     let version = Assembly.GetExecutingAssembly().GetName().Version |> nonNull
     printfn $"dotnet-authors v{version}"
 
-let private printFilteredCommits filter: Task = task {
+let private repoRelativeFileExists(path: LocalPath) =
+    (AbsolutePath.CurrentWorkingDirectory / path).ReadKind().HasValue
+
+let private fileFilter(file: string | null): LocalPath -> bool =
+    match file with
+    | null -> repoRelativeFileExists
+    | file ->
+        let filePath = LocalPath file
+        fun path -> path = filePath
+
+let private requestedFiles(file: string | null): LocalPath seq option =
+    match file with
+    | null -> None
+    | file -> Some(Seq.singleton(LocalPath file))
+
+let private printFilteredCommits(file: string | null): Task = task {
     let repository = Git.Repository AbsolutePath.CurrentWorkingDirectory
     let! headCommit = Refs.ReadHead repository.DotGit
-    let! fileContributors = Git.GetCommitsPerFile repository (nonNull headCommit).CommitObjectId
+    let! fileContributors = Git.GetCommitsPerFile repository (nonNull headCommit).CommitObjectId (requestedFiles file)
+    let filter = fileFilter file
     fileContributors
     |> Seq.sortBy _.Key.Value
     |> Seq.filter(fun kvp -> filter kvp.Key)
@@ -39,10 +55,11 @@ let private printFilteredCommits filter: Task = task {
     )
 }
 
-let private collectGitAuthors filter includeFiles: Task<Json.AuthorsGroup> = task {
+let private collectGitAuthors (file: string | null) includeFiles: Task<Json.AuthorsGroup> = task {
     let repository = Git.Repository AbsolutePath.CurrentWorkingDirectory
     let! headCommit = Refs.ReadHead repository.DotGit
-    let! fileContributors = Git.GetContributorsPerFile repository (nonNull headCommit).CommitObjectId
+    let! fileContributors = Git.GetContributorsPerFile repository (nonNull headCommit).CommitObjectId (requestedFiles file)
+    let filter = fileFilter file
     let records =
         fileContributors
         |> Seq.filter(fun kvp -> filter kvp.Key)
@@ -112,16 +129,6 @@ let private verifyAuthors (path: string) (expected: Json.AuthorsGroup): Task<int
             return ExitCodes.VerificationFailed
 }
 
-let private repoRelativeFileExists(path: LocalPath) =
-    (AbsolutePath.CurrentWorkingDirectory / path).ReadKind().HasValue
-
-let private fileFilter(file: string | null): LocalPath -> bool =
-    match file with
-    | null -> repoRelativeFileExists
-    | file ->
-        let filePath = LocalPath file
-        fun path -> path = filePath
-
 let private createFileArgument() =
     Argument<string>(
         "file",
@@ -129,20 +136,21 @@ let private createFileArgument() =
         Arity = ArgumentArity.ZeroOrOne
     )
 
-let private fileCommand (name: string) (description: string) (print: (LocalPath -> bool) -> Task) =
+let private fileCommand (name: string) (description: string) (print: string | null -> Task) =
     let fileArgument = createFileArgument()
     let command = Command(name, description)
     command.Add fileArgument
     command.SetAction(Func<ParseResult, CancellationToken, Task>(fun parseResult _ ->
-        print(fileFilter(parseResult.GetValue fileArgument))
+        print(parseResult.GetValue fileArgument)
     ))
     command
 
-let private writeAuthorMetadata(verify: bool): Task<int> = task {
+let private writeAuthorMetadata (verify: bool) (file: string | null): Task<int> = task {
     let! configuration = Config.Read(AbsolutePath.CurrentWorkingDirectory / "dotnet-authors.yml")
     let repository = Git.Repository AbsolutePath.CurrentWorkingDirectory
+    let files = requestedFiles file
     if verify then
-        let! patch = Commands.ComputeMetadataPatch(configuration, repository)
+        let! patch = Commands.ComputeMetadataPatch(configuration, repository, files)
         if patch.Length = 0 then
             return ExitCodes.Success
         else
@@ -152,7 +160,7 @@ let private writeAuthorMetadata(verify: bool): Task<int> = task {
             eprintfn "Run the command without --verify to update it."
             return ExitCodes.VerificationFailed
     else
-        do! Commands.WriteAuthorMetadata(configuration, repository)
+        do! Commands.WriteAuthorMetadata(configuration, repository, files)
         return ExitCodes.Success
 }
 
@@ -219,21 +227,19 @@ let private configureAuthors(command: Command): unit =
                 result.AddError "The --format reuse option requires --source git."
             if isSet includeFilesOption then
                 result.AddError "The --include-files option is not supported with --format reuse."
-            if not(isNull(result.GetValue fileArgument)) then
-                result.AddError "The file argument is not supported with --format reuse."
     )
     command.SetAction(Func<ParseResult, CancellationToken, Task<int>>(fun parseResult _ -> task {
         let verify = parseResult.GetRequiredValue verifyOption
+        let file = parseResult.GetValue fileArgument
         match parseResult.GetValue formatOption with
-        | "reuse" -> return! writeAuthorMetadata verify
+        | "reuse" -> return! writeAuthorMetadata verify file
         | _ ->
 
-        let file = parseResult.GetValue fileArgument
         let includeFiles = parseResult.GetRequiredValue includeFilesOption
         let outputPath = parseResult.GetValue outputOption
         let! authors =
             match parseResult.GetValue sourceOption with
-            | "git" -> collectGitAuthors (fileFilter file) includeFiles
+            | "git" -> collectGitAuthors file includeFiles
             | "reuse" ->
                 let filter =
                     match file with

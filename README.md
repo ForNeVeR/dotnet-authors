@@ -43,7 +43,7 @@ Usage:
   - `--output <file-path>` writes the JSON into the file (overwriting it) instead of the standard output.
   - `--verify` (requires `--output`) doesn't write the file: instead, it checks that the file matches the current data (matching authors by name and contact set, and ignoring formatting and ordering). Exits with code 0 if it does, 3 if it doesn't (printing the differences), and 4 if the file can't be read or parsed.
   - `--include-files` adds the list of files authored by each author.
-- `dotnet authors [authors] --source git --format reuse [--verify]` - write the commit authors to the [REUSE][reuse.spec] metadata of all the files in the repository, according to the configuration file `dotnet-authors.yml` in the repository root (see below). `--output`, `--include-files` and the file argument are not supported with this format.
+- `dotnet authors [authors] --source git --format reuse [--verify] [file]` - write the commit authors to the [REUSE][reuse.spec] metadata of a file (or all files in the repository by default), according to the configuration file `dotnet-authors.yml` in the repository root (see below). `--output` and `--include-files` are not supported with this format.
   - `--verify` doesn't update the files: instead, it checks that their metadata matches the current data. Exits with code 0 if it does, and 3 if it doesn't (printing the files to update).
 
   Configuration file example:

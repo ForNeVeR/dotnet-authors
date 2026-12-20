@@ -37,7 +37,7 @@ type CommitTraversalTests(output: ITestOutputHelper) =
 
     let ContributorNamesPerFile(repository: AbsolutePath) = task {
         let! head = Refs.ReadHead(LocalPath repository / ".git")
-        let! contributors = Git.GetContributorsPerFile (Git.Repository repository) (nonNull head).CommitObjectId
+        let! contributors = Git.GetContributorsPerFile (Git.Repository repository) (nonNull head).CommitObjectId None
         return
             contributors
             |> Seq.map(fun kvp -> kvp.Key.Value, kvp.Value |> Seq.map _.Name |> Seq.sort |> Seq.toArray)
@@ -58,7 +58,7 @@ type CommitTraversalTests(output: ITestOutputHelper) =
     member _.``File contributing commits for single commit``(): Task = task {
         let! testRepoBase = CloneTeamExplorerEverywhere()
         let rootCommit = Sha1Hash.OfHexString "3751d9cd1ea573af7d37efcec5292cf36d8def98"
-        let! contributingCommits = Git.GetCommitsPerFile (Git.Repository testRepoBase) rootCommit
+        let! contributingCommits = Git.GetCommitsPerFile (Git.Repository testRepoBase) rootCommit None
         Assert.Equal([| rootCommit |], contributingCommits[LocalPath "README.md"])
     }
 
@@ -67,10 +67,42 @@ type CommitTraversalTests(output: ITestOutputHelper) =
         let! testRepoBase = CloneTeamExplorerEverywhere()
         let rootCommit = Sha1Hash.OfHexString "3751d9cd1ea573af7d37efcec5292cf36d8def98"
         let secondCommit = Sha1Hash.OfHexString "367c1cd310239fc4c86786ec71d6281c152968cb"
-        let! contributingCommits = Git.GetCommitsPerFile (Git.Repository testRepoBase) secondCommit
+        let! contributingCommits = Git.GetCommitsPerFile (Git.Repository testRepoBase) secondCommit None
         Assert.Equivalent([| rootCommit; secondCommit |], contributingCommits[LocalPath "README.md"])
         Assert.Equal([| secondCommit |], contributingCommits[LocalPath ".gitignore"])
         Assert.Equal([| secondCommit |], contributingCommits[LocalPath "build/.gitignore"])
+    }
+
+    [<Fact>]
+    member _.``File contributing commits for a requested file set``(): Task = task {
+        let! testRepoBase = CloneTeamExplorerEverywhere()
+        let secondCommit = Sha1Hash.OfHexString "367c1cd310239fc4c86786ec71d6281c152968cb"
+        let repository = Git.Repository testRepoBase
+        let! allCommits = Git.GetCommitsPerFile repository secondCommit None
+        let files = seq { LocalPath "README.md" }
+        let! requestedCommits = Git.GetCommitsPerFile repository secondCommit (Some files)
+        Assert.Equal<LocalPath>([| LocalPath "README.md" |], requestedCommits.Keys)
+        Assert.Equal<Sha1Hash>(allCommits[LocalPath "README.md"], requestedCommits[LocalPath "README.md"])
+    }
+
+    [<Fact>]
+    member _.``Requested files missing from the start commit are ignored``(): Task = task {
+        let! repo = CreateEmptyRepository()
+        do! WriteFile repo "a.txt" "a1"
+        do! WriteFile repo "b.txt" "b1"
+        do! CommitAllAs repo "Alice" "alice@example.com" 2020
+        do! WriteFile repo "a.txt" "a2"
+        do! WriteFile repo "b.txt" "b2"
+        do! CommitAllAs repo "Bob" "bob@example.com" 2021
+
+        let! head = Refs.ReadHead(LocalPath repo / ".git")
+        let files = seq { LocalPath "a.txt"; LocalPath "missing.txt" }
+        let! contributors = Git.GetContributorsPerFile (Git.Repository repo) (nonNull head).CommitObjectId (Some files)
+        let result =
+            contributors
+            |> Seq.map(fun kvp -> kvp.Key.Value, kvp.Value |> Seq.map _.Name |> Seq.sort |> Seq.toArray)
+            |> Seq.toArray
+        Assert.Equal<string * string[]>([| "a.txt", [| "Alice"; "Bob" |] |], result)
     }
 
     [<Fact>]
@@ -161,7 +193,7 @@ type CommitTraversalTests(output: ITestOutputHelper) =
 
         let! testRepoBase = CloneTeamExplorerEverywhere()
         let secondCommit = Sha1Hash.OfHexString "367c1cd310239fc4c86786ec71d6281c152968cb"
-        let! contributingCommits = Git.GetContributorsPerFile (Git.Repository testRepoBase) secondCommit
+        let! contributingCommits = Git.GetContributorsPerFile (Git.Repository testRepoBase) secondCommit None
         let assertContribution1(a: GitContribution) = // compare hashes to not expose other people's emails in our code
             Assert.Equal(DateTimeOffset.FromUnixTimeSeconds 1457121723, a.Date)
             Assert.Equal(TimeSpan.FromHours(-5), a.Date.Offset)

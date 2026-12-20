@@ -219,15 +219,21 @@ let private ApplyMetadata (metadata: ReuseFileEntry seq) = task {
         do! meta.UpdateFileContents()
 }
 
+/// <summary>
 /// Returns the metadata entries that should be updated to reflect the current authors in the repository.
-let ComputeMetadataPatch(config: Config, repository: Git.Repository): Task<ReuseFileEntry[]> = task {
+/// </summary>
+/// <param name="files">The files (relative to the repository root) to process, or <c>None</c> to process all the files
+/// in the repository.</param>
+let ComputeMetadataPatch(config: Config,
+                         repository: Git.Repository,
+                         files: LocalPath seq option): Task<ReuseFileEntry[]> = task {
     let! headCommit = Refs.ReadHead repository.DotGit
     match headCommit with
     | null -> return failwithf $"Cannot determine HEAD commit in repository \"{repository.DotGit.Value}\"."
     | headCommit ->
 
     let! currentMetadata = ReuseDirectory.ReadEntries repository.Root
-    let! actualContributors = Git.GetContributorsPerFile repository headCommit.CommitObjectId
+    let! actualContributors = Git.GetContributorsPerFile repository headCommit.CommitObjectId files
     let mappedContributions = Dictionary()
     for kvp in actualContributors do
         let path = repository.Root / kvp.Key
@@ -237,7 +243,9 @@ let ComputeMetadataPatch(config: Config, repository: Git.Repository): Task<Reuse
     return PatchMetadata config currentMetadata mappedContributions |> Seq.toArray
 }
 
-let WriteAuthorMetadata(config: Config, repository: Git.Repository): Task = task {
-    let! patch = ComputeMetadataPatch(config, repository)
+/// <param name="files">The files (relative to the repository root) to process, or <c>None</c> to process all the files
+/// in the repository.</param>
+let WriteAuthorMetadata(config: Config, repository: Git.Repository, files: LocalPath seq option): Task = task {
+    let! patch = ComputeMetadataPatch(config, repository, files)
     return! ApplyMetadata patch
 }

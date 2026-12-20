@@ -239,7 +239,7 @@ let ``WriteAuthorMetadata works correctly``(): Task = task {
     let! repo = TestFramework.CloneLogList()
 
     let repository = Git.Repository repo
-    do! WriteAuthorMetadata(configuration, repository)
+    do! WriteAuthorMetadata(configuration, repository, None)
 
     let! data = ReuseDirectory.ReadEntries repo
     let readMePath = repo / "README.md"
@@ -253,6 +253,45 @@ let ``WriteAuthorMetadata works correctly``(): Task = task {
             )
         ), readMeFileData
     )
+}
+
+[<Fact>]
+let ``WriteAuthorMetadata only updates the requested files``(): Task = task {
+    let configuration = {
+        DefaultAuthorGroup = "LogList contributors <https://github.com/codingteam/loglist>"
+        GroupingMode = GroupingMode.GroupEverything
+    }
+
+    let! repo = TestFramework.CloneLogList()
+    let readMePath = repo / "README.md"
+    let otherEntries() = task {
+        let! data = ReuseDirectory.ReadEntries repo
+        return data |> Seq.filter(fun x -> x.Path <> readMePath) |> Seq.sortBy _.Path.Value |> Seq.toArray
+    }
+    let! entriesBefore = otherEntries()
+
+    let repository = Git.Repository repo
+    let files = seq { LocalPath "README.md" }
+    do! WriteAuthorMetadata(configuration, repository, Some files)
+
+    let! data = ReuseDirectory.ReadEntries repo
+    let readMeFileData = data |> Seq.filter(fun x -> x.Path = readMePath) |> Seq.exactlyOne
+    Assert.Equal(
+        ReuseFileEntry(
+            readMePath,
+            ImmutableArray.Create(),
+            ImmutableArray.Create(
+                CopyrightNotice.Parse "2014-2025 LogList contributors <https://github.com/codingteam/loglist>"
+            )
+        ), readMeFileData
+    )
+
+    let! entriesAfter = otherEntries()
+    Assert.Equal<ReuseFileEntry>(entriesBefore, entriesAfter)
+
+    let! remainingPatch = ComputeMetadataPatch(configuration, repository, None)
+    Assert.NotEmpty remainingPatch
+    Assert.DoesNotContain(remainingPatch, fun x -> x.Path = readMePath)
 }
 
 [<Fact>]
