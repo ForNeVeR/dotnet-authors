@@ -58,6 +58,17 @@ jobs:
       - name: REUSE license check
         uses: fsfe/reuse-action@v6
 
+  todos:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Check out the sources
+        uses: actions/checkout@v7
+      - name: Check TODOs
+        uses: ForNeVeR/Todosaurus/action@v1
+        with:
+          strict: 'true'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
   encoding:
     runs-on: ubuntu-26.04
     steps:
