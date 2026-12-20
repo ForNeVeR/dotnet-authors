@@ -25,10 +25,26 @@ let private printVersion() =
     let version = Assembly.GetExecutingAssembly().GetName().Version |> nonNull
     printfn $"dotnet-authors v{version}"
 
-let private printFilteredCommits filter: Task = task {
+let private repoRelativeFileExists(path: LocalPath) =
+    (AbsolutePath.CurrentWorkingDirectory / path).ReadKind().HasValue
+
+let private fileFilter(file: string | null): LocalPath -> bool =
+    match file with
+    | null -> repoRelativeFileExists
+    | file ->
+        let filePath = LocalPath file
+        fun path -> path = filePath
+
+let private requestedFiles(file: string | null): LocalPath seq option =
+    match file with
+    | null -> None
+    | file -> Some(Seq.singleton(LocalPath file))
+
+let private printFilteredCommits(file: string | null): Task = task {
     let repository = Git.Repository AbsolutePath.CurrentWorkingDirectory
     let! headCommit = Refs.ReadHead repository.DotGit
-    let! fileContributors = Git.GetCommitsPerFile repository (nonNull headCommit).CommitObjectId
+    let! fileContributors = Git.GetCommitsPerFile repository (nonNull headCommit).CommitObjectId (requestedFiles file)
+    let filter = fileFilter file
     fileContributors
     |> Seq.sortBy _.Key.Value
     |> Seq.filter(fun kvp -> filter kvp.Key)
@@ -39,18 +55,19 @@ let private printFilteredCommits filter: Task = task {
     )
 }
 
-let private collectGitAuthors filter includeFiles: Task<Json.AuthorsGroup> = task {
+let private collectGitAuthors (file: string | null) includeFiles: Task<Json.AuthorsGroup> = task {
     let repository = Git.Repository AbsolutePath.CurrentWorkingDirectory
     let! headCommit = Refs.ReadHead repository.DotGit
-    let! fileAuthors = Git.GetAuthorsPerFile repository (nonNull headCommit).CommitObjectId
+    let! fileContributors = Git.GetContributorsPerFile repository (nonNull headCommit).CommitObjectId (requestedFiles file)
+    let filter = fileFilter file
     let records =
-        fileAuthors
+        fileContributors
         |> Seq.filter(fun kvp -> filter kvp.Key)
         |> Seq.collect(fun kvp ->
             kvp.Value
-            |> Seq.map(fun author -> {
-                Authors.Authorship.Name = author.Name |> Option.ofObj |> Option.defaultValue ""
-                Authors.Authorship.Contact = author.Email
+            |> Seq.map(fun contribution -> {
+                Authors.Authorship.Name = contribution.Name
+                Authors.Authorship.Contact = contribution.Email
                 Authors.Authorship.Years = Seq.empty
                 Authors.Authorship.File = kvp.Key
             })
@@ -112,16 +129,6 @@ let private verifyAuthors (path: string) (expected: Json.AuthorsGroup): Task<int
             return ExitCodes.VerificationFailed
 }
 
-let private repoRelativeFileExists(path: LocalPath) =
-    (AbsolutePath.CurrentWorkingDirectory / path).ReadKind().HasValue
-
-let private fileFilter(file: string | null): LocalPath -> bool =
-    match file with
-    | null -> repoRelativeFileExists
-    | file ->
-        let filePath = LocalPath file
-        fun path -> path = filePath
-
 let private createFileArgument() =
     Argument<string>(
         "file",
@@ -129,18 +136,36 @@ let private createFileArgument() =
         Arity = ArgumentArity.ZeroOrOne
     )
 
-let private fileCommand (name: string) (description: string) (print: (LocalPath -> bool) -> Task) =
+let private fileCommand (name: string) (description: string) (print: string | null -> Task) =
     let fileArgument = createFileArgument()
     let command = Command(name, description)
     command.Add fileArgument
     command.SetAction(Func<ParseResult, CancellationToken, Task>(fun parseResult _ ->
-        print(fileFilter(parseResult.GetValue fileArgument))
+        print(parseResult.GetValue fileArgument)
     ))
     command
 
-/// Adds the authors options and action to the command. Creates new symbols on every call, since the same configuration
-/// is applied to both the root command (as the default one) and the explicit authors command.
-let private configureAuthors(command: Command): unit =
+let private writeAuthorMetadata (verify: bool) (file: string | null): Task<int> = task {
+    let! configuration = GroupingMode.Read(AbsolutePath.CurrentWorkingDirectory / "dotnet-authors.yml")
+    let repository = Git.Repository AbsolutePath.CurrentWorkingDirectory
+    let files = requestedFiles file
+    if verify then
+        let! patch = Commands.ComputeMetadataPatch(configuration, repository, files)
+        if patch.Length = 0 then
+            return ExitCodes.Success
+        else
+            eprintfn "The REUSE metadata of the following files does not match the current data:"
+            for entry in patch do
+                eprintfn $"  {entry.Path.RelativeTo repository.Root}"
+            eprintfn "Run the command without --verify to update it."
+            return ExitCodes.VerificationFailed
+    else
+        do! Commands.WriteAuthorMetadata(configuration, repository, files)
+        return ExitCodes.Success
+}
+
+/// Adds the authors options and action to the root command.
+let private configureAuthors(command: RootCommand): unit =
     let sourceOption =
         Option<string>(
             "--source",
@@ -151,10 +176,10 @@ let private configureAuthors(command: Command): unit =
     let formatOption =
         Option<string>(
             "--format",
-            Description = "Output format. Only json is supported for now.",
+            Description = "Output format: json (print the authors) or reuse (write them to the REUSE metadata of the files, according to the configuration file \"./dotnet-authors.yml\"; requires --source git).",
             Required = true
         )
-    formatOption.AcceptOnlyFromAmong "json" |> ignore
+    formatOption.AcceptOnlyFromAmong("json", "reuse") |> ignore
     let outputOption =
         Option<string>(
             "--output",
@@ -163,7 +188,7 @@ let private configureAuthors(command: Command): unit =
     let verifyOption =
         Option<bool>(
             "--verify",
-            Description = "Instead of writing the output file, check that it matches the current data. Requires --output. Exits with code 3 if the file doesn't match, and 4 if it can't be read.",
+            Description = "Instead of writing the output, check that it matches the current data. Requires --output for --format json. Exits with code 3 if the output doesn't match, and 4 if it can't be read.",
             DefaultValueFactory = (fun _ -> false)
         )
     let includeFilesOption =
@@ -184,17 +209,36 @@ let private configureAuthors(command: Command): unit =
         if String.IsNullOrWhiteSpace(result.GetValueOrDefault<string>()) then
             result.AddError "The --output option requires a file path."
     )
-    verifyOption.Validators.Add(fun result ->
-        if result.GetValueOrDefault<bool>() && isNull(result.GetResult outputOption) then
-            result.AddError "The --verify option requires --output."
+    command.Validators.Add(fun result ->
+        let isJson = result.GetValue formatOption = "json"
+        let isReuse = result.GetValue formatOption = "reuse"
+        let hasOutput = not(isNull(result.GetResult outputOption))
+        let isSet(option: Option<bool>) =
+            match result.GetResult option with
+            | null -> false
+            | optionResult -> optionResult.GetValueOrDefault<bool>()
+        if isJson && isSet verifyOption && not hasOutput then
+            result.AddError "The --verify option requires --output for --format json."
+        if isReuse then
+            if hasOutput then
+                result.AddError "The --output option is not supported with --format reuse."
+            if result.GetValue sourceOption = "reuse" then
+                result.AddError "The --format reuse option requires --source git."
+            if isSet includeFilesOption then
+                result.AddError "The --include-files option is not supported with --format reuse."
     )
     command.SetAction(Func<ParseResult, CancellationToken, Task<int>>(fun parseResult _ -> task {
+        let verify = parseResult.GetRequiredValue verifyOption
         let file = parseResult.GetValue fileArgument
+        match parseResult.GetValue formatOption with
+        | "reuse" -> return! writeAuthorMetadata verify file
+        | _ ->
+
         let includeFiles = parseResult.GetRequiredValue includeFilesOption
         let outputPath = parseResult.GetValue outputOption
         let! authors =
             match parseResult.GetValue sourceOption with
-            | "git" -> collectGitAuthors (fileFilter file) includeFiles
+            | "git" -> collectGitAuthors file includeFiles
             | "reuse" ->
                 let filter =
                     match file with
@@ -204,7 +248,7 @@ let private configureAuthors(command: Command): unit =
                         fun path -> path = filePath
                 collectReuseAuthors filter includeFiles
             | other -> failwith $"Unsupported source: {other}."
-        if parseResult.GetRequiredValue verifyOption then
+        if verify then
             return! verifyAuthors (nonNull outputPath) authors
         else
             do! withOutput outputPath (fun output -> writeAuthors output authors)
@@ -220,11 +264,8 @@ type private PrintVersionAction() =
         0
 
 let private createRootCommand() =
-    let root = RootCommand "Maintain copyright and author information in a repository. Always run the program from the repository root. If no command is specified, authors is assumed."
+    let root = RootCommand "Maintain copyright and author information in a repository: print authors contributed to a file (or all files in repo by default), or write them to the REUSE metadata of the files. Always run the program from the repository root."
     configureAuthors root
-    let authors = Command("authors", "Print authors contributed to a file (or all files in repo by default). This is the default command.")
-    configureAuthors authors
-    root.Add authors
     root.Add(
         fileCommand
             "commits"

@@ -14,13 +14,18 @@ The format is based on [Keep a Changelog][keep-a-changelog], and this project ad
 ### Added
 - New command line options:
   - `commits` to print commits modifying every file in the repository,
-  - `authors --source git --format json` to print the commit authors of these files in JSON format,
-  - `authors --source reuse --format json` to print the copyright holders (with their copyright years and contact addresses) collected from the REUSE metadata of the files in JSON format,
-  - `authors --output <file-path>` to write the JSON into a file instead of the standard output,
-  - `authors --output <file-path> --verify` to check that a previously written file is up to date,
-  - `authors --include-files` to include the list of authored files into each author entry.
+  - `--source git --format json` to print the commit authors of these files in JSON format,
+  - `--source reuse --format json` to print the copyright holders (with their copyright years and contact addresses) collected from the REUSE metadata of the files in JSON format,
+  - `--output <file-path>` to write the JSON into a file instead of the standard output,
+  - `--output <file-path> --verify` to check that a previously written file is up to date,
+  - `--include-files` to include the list of authored files into each author entry,
+  - `--source git --format reuse` to write the commit authors to the REUSE metadata of the files, according to the `dotnet-authors.yml` configuration file,
+  - `--source git --format reuse --verify` to check that the REUSE metadata of the files is up to date.
+- Optional configuration file `dotnet-authors.yml` in the repository root, used by `--source git --format reuse`. It supports the following settings:
+  - `defaultAuthorGroup`: the group author, representing all the contributors of the project;
+  - `groupingMode`: how the contributions are attributed to the group author: `NoGrouping` (default), `GroupNewAuthors`, `GroupNewContributions`, `GroupChangedAuthors`, or `GroupEverything`. Any mode other than `NoGrouping` requires `defaultAuthorGroup`, and `NoGrouping` doesn't accept it.
 
-  `authors` is the default command, so it may be omitted: e.g., `dotnet authors --source reuse --format json`.
+  See the README file for details.
 - GitHub action `ForNeVeR/dotnet-authors/action` to verify (by default) or generate the authors file. See the README file for details.
 
 ### Changed

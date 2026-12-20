@@ -84,7 +84,7 @@ runs:
       # Runs in the caller's repository root. The tool is started without the .NET SDK (either via its own executable or
       # via "dotnet <dll>"), so no global.json is consulted.
       run: |
-        $arguments = @('authors', '--source', $env:SOURCE, '--format', $env:FORMAT)
+        $arguments = @('--source', $env:SOURCE, '--format', $env:FORMAT)
         if ($env:OUTPUT) { $arguments += @('--output', $env:OUTPUT) }
         if ($env:VERIFY -eq 'true') { $arguments += '--verify' }
         if ($env:INCLUDE_FILES -eq 'true') { $arguments += '--include-files' }
