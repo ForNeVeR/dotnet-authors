@@ -164,9 +164,8 @@ let private writeAuthorMetadata (verify: bool) (file: string | null): Task<int> 
         return ExitCodes.Success
 }
 
-/// Adds the authors options and action to the command. Creates new symbols on every call, since the same configuration
-/// is applied to both the root command (as the default one) and the explicit authors command.
-let private configureAuthors(command: Command): unit =
+/// Adds the authors options and action to the root command.
+let private configureAuthors(command: RootCommand): unit =
     let sourceOption =
         Option<string>(
             "--source",
@@ -265,11 +264,8 @@ type private PrintVersionAction() =
         0
 
 let private createRootCommand() =
-    let root = RootCommand "Maintain copyright and author information in a repository. Always run the program from the repository root. If no command is specified, authors is assumed."
+    let root = RootCommand "Maintain copyright and author information in a repository: print authors contributed to a file (or all files in repo by default), or write them to the REUSE metadata of the files. Always run the program from the repository root."
     configureAuthors root
-    let authors = Command("authors", "Print authors contributed to a file (or all files in repo by default), or write them to the REUSE metadata of the files. This is the default command.")
-    configureAuthors authors
-    root.Add authors
     root.Add(
         fileCommand
             "commits"
