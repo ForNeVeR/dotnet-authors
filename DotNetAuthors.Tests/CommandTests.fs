@@ -247,7 +247,7 @@ let ``WriteAuthorMetadata works correctly``(): Task = task {
     Assert.Equal(
         ReuseFileEntry(
             readMePath,
-            ImmutableArray.Create "MIT",
+            ImmutableArray.Create(),
             ImmutableArray.Create(
                 CopyrightNotice.Parse "2014-2025 LogList contributors <https://github.com/codingteam/loglist>"
             )
