@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 Friedrich von Never <friedrich@fornever.me>
+// SPDX-FileCopyrightText: 2025-2026 Friedrich von Never <friedrich@fornever.me>
 //
 // SPDX-License-Identifier: MIT
 
@@ -12,60 +12,79 @@ open TruePath.SystemIo
 open Xunit
 
 [<Fact>]
-let ``Config.Read reads defaultAuthorGroup from YAML successfully``(): Task = task {
+let ``GroupingMode.Read fails when defaultAuthorGroup is set without groupingMode``(): Task = task {
     let file = Temporary.CreateTempFile()
     let yaml = """
-# Example configuration for dotnet-authors
-# Expectation: the key name is camelCase in YAML
+# Invalid configuration: the default grouping mode doesn't accept the author group
 defaultAuthorGroup: "Example contributors <https://example.com/project>"
 """
     do! file.WriteAllTextAsync yaml
-    let! config = Config.Read file
-    Assert.Equal("Example contributors <https://example.com/project>", config.DefaultAuthorGroup)
-    Assert.Equal(GroupingMode.NoGrouping, config.GroupingMode)
+    let! ex = Assert.ThrowsAsync(fun () -> GroupingMode.Read file)
+    Assert.Contains("defaultAuthorGroup must not be set when groupingMode is NoGrouping", ex.Message)
 }
 
 [<Fact>]
-let ``Config.Read parses groupingMode``(): Task = task {
+let ``GroupingMode.Read fails when defaultAuthorGroup is set for NoGrouping``(): Task = task {
     let file = Temporary.CreateTempFile()
     let yaml = """
+defaultAuthorGroup: "Example contributors <https://example.com/project>"
+groupingMode: NoGrouping
+"""
+    do! file.WriteAllTextAsync yaml
+    let! ex = Assert.ThrowsAsync(fun () -> GroupingMode.Read file)
+    Assert.Contains("defaultAuthorGroup must not be set when groupingMode is NoGrouping", ex.Message)
+}
+
+[<Fact>]
+let ``GroupingMode.Read parses groupingMode``(): Task = task {
+    let file = Temporary.CreateTempFile()
+    let yaml = """
+# Expectation: the key names are camelCase in YAML
 defaultAuthorGroup: "Example contributors <https://example.com/project>"
 groupingMode: GroupNewContributions
 """
     do! file.WriteAllTextAsync yaml
-    let! config = Config.Read file
-    Assert.Equal({
-        DefaultAuthorGroup = "Example contributors <https://example.com/project>"
-        GroupingMode = GroupingMode.GroupNewContributions
-    }, config)
+    let! config = GroupingMode.Read file
+    Assert.Equal(GroupingMode.GroupNewContributions "Example contributors <https://example.com/project>", config)
 }
 
 [<Fact>]
-let ``Config.Read fails when defaultAuthorGroup is missing for a grouping mode``(): Task = task {
+let ``GroupingMode.Read parses explicit NoGrouping``(): Task = task {
+    let file = Temporary.CreateTempFile()
+    let yaml = """
+groupingMode: NoGrouping
+"""
+    do! file.WriteAllTextAsync yaml
+    let! config = GroupingMode.Read file
+    Assert.Equal(GroupingMode.NoGrouping, config)
+}
+
+[<Fact>]
+let ``GroupingMode.Read fails when defaultAuthorGroup is missing for a grouping mode``(): Task = task {
     let file = Temporary.CreateTempFile()
     let yaml = """
 # Invalid configuration: the grouping mode requires the author group
 groupingMode: GroupEverything
 """
     do! file.WriteAllTextAsync yaml
-    let! ex = Assert.ThrowsAsync(fun () -> Config.Read file)
+    let! ex = Assert.ThrowsAsync(fun () -> GroupingMode.Read file)
     Assert.Contains("defaultAuthorGroup is required when groupingMode is GroupEverything", ex.Message)
 }
 
 [<Fact>]
-let ``Config.Read defaults to NoGrouping without defaultAuthorGroup``(): Task = task {
+let ``GroupingMode.Read defaults to NoGrouping without any known settings``(): Task = task {
     let file = Temporary.CreateTempFile()
     let yaml = """
 someOtherField: "value"
 """
     do! file.WriteAllTextAsync yaml
-    let! config = Config.Read file
-    Assert.Equal(Config.Default, config)
+    let! config = GroupingMode.Read file
+    Assert.Equal(GroupingMode.NoGrouping, config)
 }
 
 [<Fact>]
-let ``Config.Read returns the default configuration when the file is missing``(): Task = task {
+let ``GroupingMode.Read returns NoGrouping when the file is missing``(): Task = task {
     let file = Temporary.SystemTempDirectory() / $"{Guid.NewGuid()}.yml"
-    let! config = Config.Read file
-    Assert.Equal({ DefaultAuthorGroup = null; GroupingMode = GroupingMode.NoGrouping }, config)
+    let! config = GroupingMode.Read file
+    Assert.Equal(GroupingMode.NoGrouping, config)
 }

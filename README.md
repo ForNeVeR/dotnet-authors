@@ -49,7 +49,7 @@ Usage:
   Configuration file example:
   ```yaml
   # The group author: the copyright holder representing all the contributors of the project.
-  # Required if groupingMode is anything other than NoGrouping.
+  # Required if groupingMode is anything other than NoGrouping; must not be set for NoGrouping.
   defaultAuthorGroup: "Example contributors <https://example.com/project>"
   # How the contributions are attributed to the group author. Optional, NoGrouping by default.
   groupingMode: GroupNewContributions

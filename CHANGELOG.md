@@ -25,7 +25,7 @@ The format is based on [Keep a Changelog][keep-a-changelog], and this project ad
   `authors` is the default command, so it may be omitted: e.g., `dotnet authors --source reuse --format json`.
 - Optional configuration file `dotnet-authors.yml` in the repository root, used by `authors --source git --format reuse`. It supports the following settings:
   - `defaultAuthorGroup`: the group author, representing all the contributors of the project;
-  - `groupingMode`: how the contributions are attributed to the group author: `NoGrouping` (default), `GroupNewAuthors`, `GroupNewContributions`, `GroupChangedAuthors`, or `GroupEverything`. Any mode other than `NoGrouping` requires `defaultAuthorGroup`.
+  - `groupingMode`: how the contributions are attributed to the group author: `NoGrouping` (default), `GroupNewAuthors`, `GroupNewContributions`, `GroupChangedAuthors`, or `GroupEverything`. Any mode other than `NoGrouping` requires `defaultAuthorGroup`, and `NoGrouping` doesn't accept it.
 
   See the README file for details.
 - GitHub action `ForNeVeR/dotnet-authors/action` to verify (by default) or generate the authors file. See the README file for details.

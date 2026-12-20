@@ -146,7 +146,7 @@ let private fileCommand (name: string) (description: string) (print: string | nu
     command
 
 let private writeAuthorMetadata (verify: bool) (file: string | null): Task<int> = task {
-    let! configuration = Config.Read(AbsolutePath.CurrentWorkingDirectory / "dotnet-authors.yml")
+    let! configuration = GroupingMode.Read(AbsolutePath.CurrentWorkingDirectory / "dotnet-authors.yml")
     let repository = Git.Repository AbsolutePath.CurrentWorkingDirectory
     let files = requestedFiles file
     if verify then

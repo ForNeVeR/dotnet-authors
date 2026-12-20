@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 Friedrich von Never <friedrich@fornever.me>
+// SPDX-FileCopyrightText: 2025-2026 Friedrich von Never <friedrich@fornever.me>
 //
 // SPDX-License-Identifier: MIT
 
@@ -56,15 +56,15 @@ let private CreateNotice (holder: string) (existingYears: CopyrightNotice.YearIt
 /// contribution year, nothing is changed for this contributor. Otherwise, the years are added depending on the grouping
 /// mode:
 /// <list type="bullet">
-/// <item><see cref="F:DotNetAuthors.GroupingMode.NoGrouping"/>: the contributor's group is replaced by a single notice
+/// <item><c>GroupingMode.NoGrouping</c>: the contributor's group is replaced by a single notice
 /// whose year range covers both the existing and the new years; if there was no such group, a new one is added.</item>
-/// <item><see cref="F:DotNetAuthors.GroupingMode.GroupNewAuthors"/>: same as above for the contributors already
+/// <item><c>GroupingMode.GroupNewAuthors</c>: same as above for the contributors already
 /// present in the notices; the years of new contributors are added to the group author instead.</item>
-/// <item><see cref="F:DotNetAuthors.GroupingMode.GroupNewContributions"/>: the existing notices are kept intact; any
+/// <item><c>GroupingMode.GroupNewContributions</c>: the existing notices are kept intact; any
 /// year not covered either by the contributor's own notices or by the group author is added to the group author.</item>
-/// <item><see cref="F:DotNetAuthors.GroupingMode.GroupChangedAuthors"/>: same as above, but the contributor's own
+/// <item><c>GroupingMode.GroupChangedAuthors</c>: same as above, but the contributor's own
 /// notices are also removed, with their years moved to the group author.</item>
-/// <item><see cref="F:DotNetAuthors.GroupingMode.GroupEverything"/>: all the notices are replaced by a single group
+/// <item><c>GroupingMode.GroupEverything</c>: all the notices are replaced by a single group
 /// author notice covering all the existing and the new years.</item>
 /// </list>
 /// </para>
@@ -74,23 +74,23 @@ let private CreateNotice (holder: string) (existingYears: CopyrightNotice.YearIt
 /// </para>
 /// </remarks>
 /// <returns>The updated copyright notices, or an empty array if no update is required.</returns>
-let UpdateCopyrightStatements (config: Config)
+let UpdateCopyrightStatements (mode: GroupingMode)
                               (existingNotices: CopyrightNotice seq)
                               (contributors: GitContribution seq): CopyrightNotice[] =
-    let mode = config.GroupingMode
     let groupAuthor =
-        match mode, config.DefaultAuthorGroup with
-        | GroupingMode.NoGrouping, _ -> ""
-        | _, null -> failwith $"defaultAuthorGroup is required when groupingMode is {mode}."
-        | _, group -> group
-    let groupKey =
-        if mode = GroupingMode.NoGrouping then ValueNone
-        else ValueSome(NoticeHolder(CopyrightNotice.Parse groupAuthor))
+        match mode with
+        | GroupingMode.NoGrouping -> ValueNone
+        | GroupingMode.GroupNewAuthors group
+        | GroupingMode.GroupNewContributions group
+        | GroupingMode.GroupChangedAuthors group
+        | GroupingMode.GroupEverything group -> ValueSome group
+    let groupKey = groupAuthor |> ValueOption.map(CopyrightNotice.Parse >> NoticeHolder)
 
     let existingNotices = Seq.toArray existingNotices
     let contributors = Seq.toArray contributors
 
-    if mode = GroupingMode.GroupEverything then
+    match mode with
+    | GroupingMode.GroupEverything groupAuthor ->
         let contributionYears = contributors |> Array.map _.Date.Year |> Array.distinct
         let isAlreadyGrouped =
             match existingNotices with
@@ -100,7 +100,7 @@ let UpdateCopyrightStatements (config: Config)
         else
             let existingYears = existingNotices |> Seq.collect _.Years
             [| CreateNotice groupAuthor existingYears (ToYearItems contributionYears) |]
-    else
+    | _ ->
 
     let groups = OrderedDictionary<HolderKey, ResizeArray<CopyrightNotice>>()
     for notice in existingNotices do
@@ -119,9 +119,9 @@ let UpdateCopyrightStatements (config: Config)
         groups[key] <- ResizeArray [| CreateNotice holder (existingYears key) newYears |]
 
     let addGroupYears(newYears: CopyrightNotice.YearItem seq) =
-        match groupKey with
-        | ValueSome key -> addYears key groupAuthor newYears
-        | ValueNone -> failwith "Group author is not defined."
+        match groupAuthor, groupKey with
+        | ValueSome author, ValueSome key -> addYears key author newYears
+        | _ -> failwith "Group author is not defined."
 
     /// Filters out the years already covered by the group author.
     let notCoveredByGroup(years: int[]) =
@@ -145,7 +145,7 @@ let UpdateCopyrightStatements (config: Config)
             if uncoveredByOwn.Length > 0 then
                 addYears key holder (ToYearItems years)
                 changed <- true
-        | GroupingMode.GroupNewAuthors ->
+        | GroupingMode.GroupNewAuthors _ ->
             if isKnownAuthor then
                 if uncoveredByOwn.Length > 0 then
                     addYears key holder (ToYearItems years)
@@ -155,18 +155,18 @@ let UpdateCopyrightStatements (config: Config)
                 if uncovered.Length > 0 then
                     addGroupYears(ToYearItems uncovered)
                     changed <- true
-        | GroupingMode.GroupNewContributions ->
+        | GroupingMode.GroupNewContributions _ ->
             let uncovered = notCoveredByGroup uncoveredByOwn
             if uncovered.Length > 0 then
                 addGroupYears(ToYearItems uncovered)
                 changed <- true
-        | GroupingMode.GroupChangedAuthors ->
+        | GroupingMode.GroupChangedAuthors _ ->
             let uncovered = notCoveredByGroup uncoveredByOwn
             if uncovered.Length > 0 then
                 groups.Remove key |> ignore
                 addGroupYears(Seq.append ownYears (ToYearItems uncovered))
                 changed <- true
-        | other -> failwith $"Unsupported grouping mode: {other}."
+        | GroupingMode.GroupEverything _ -> failwith "GroupEverything mode should have been processed separately."
 
     if not changed then Array.empty
     else
@@ -193,7 +193,7 @@ let UpdateCopyrightStatements (config: Config)
 /// Files without any metadata but with contributors get new entries (without license identifiers). Files with metadata
 /// but without contributors are left unchanged.
 /// </remarks>
-let PatchMetadata (config: Config)
+let PatchMetadata (mode: GroupingMode)
                   (metadata: ReuseFileEntry seq)
                   (authors: IReadOnlyDictionary<AbsolutePath, #seq<GitContribution>>): ReuseFileEntry seq =
     seq {
@@ -203,13 +203,13 @@ let PatchMetadata (config: Config)
             match authors.TryGetValue entry.Path with
             | false, _ -> ()
             | true, contributors ->
-                let notices = UpdateCopyrightStatements config entry.CopyrightNotices contributors
+                let notices = UpdateCopyrightStatements mode entry.CopyrightNotices contributors
                 if not <| Array.isEmpty notices then
                     yield ReuseFileEntry(entry.Path, entry.LicenseIdentifiers, ImmutableArray.ToImmutableArray notices)
 
         for KeyValue(path, contributors) in authors do
             if not(coveredPaths.Contains path) then
-                let notices = UpdateCopyrightStatements config Seq.empty contributors
+                let notices = UpdateCopyrightStatements mode Seq.empty contributors
                 if not <| Array.isEmpty notices then
                     yield ReuseFileEntry(path, ImmutableArray<string>.Empty, ImmutableArray.ToImmutableArray notices)
     }
@@ -224,7 +224,7 @@ let private ApplyMetadata (metadata: ReuseFileEntry seq) = task {
 /// </summary>
 /// <param name="files">The files (relative to the repository root) to process, or <c>None</c> to process all the files
 /// in the repository.</param>
-let ComputeMetadataPatch(config: Config,
+let ComputeMetadataPatch(mode: GroupingMode,
                          repository: Git.Repository,
                          files: LocalPath seq option): Task<ReuseFileEntry[]> = task {
     let! headCommit = Refs.ReadHead repository.DotGit
@@ -240,12 +240,12 @@ let ComputeMetadataPatch(config: Config,
         let contributors = kvp.Value
         mappedContributions.Add(path, contributors)
 
-    return PatchMetadata config currentMetadata mappedContributions |> Seq.toArray
+    return PatchMetadata mode currentMetadata mappedContributions |> Seq.toArray
 }
 
 /// <param name="files">The files (relative to the repository root) to process, or <c>None</c> to process all the files
 /// in the repository.</param>
-let WriteAuthorMetadata(config: Config, repository: Git.Repository, files: LocalPath seq option): Task = task {
-    let! patch = ComputeMetadataPatch(config, repository, files)
+let WriteAuthorMetadata(mode: GroupingMode, repository: Git.Repository, files: LocalPath seq option): Task = task {
+    let! patch = ComputeMetadataPatch(mode, repository, files)
     return! ApplyMetadata patch
 }

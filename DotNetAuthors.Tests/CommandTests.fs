@@ -23,7 +23,7 @@ let ``UpdateCopyrightStatements should generate a new entry``(): unit =
     let expected = [|
         CopyrightNotice.Parse "2020 John <john@example.com>"
     |]
-    Assert.Equal<CopyrightNotice>(expected, UpdateCopyrightStatements Config.Default existing contributors)
+    Assert.Equal<CopyrightNotice>(expected, UpdateCopyrightStatements GroupingMode.NoGrouping existing contributors)
 
 [<Fact>]
 let ``UpdateCopyrightStatements should update the entry year``(): unit =
@@ -36,10 +36,9 @@ let ``UpdateCopyrightStatements should update the entry year``(): unit =
     let expected = [|
         CopyrightNotice.Parse "2020-2021 John <john@example.com>"
     |]
-    Assert.Equal<CopyrightNotice>(expected, UpdateCopyrightStatements Config.Default existing contributors)
+    Assert.Equal<CopyrightNotice>(expected, UpdateCopyrightStatements GroupingMode.NoGrouping existing contributors)
 
 let private GroupAuthor = "Example contributors <https://example.com>"
-let private GroupConfig mode = { DefaultAuthorGroup = GroupAuthor; GroupingMode = mode }
 
 [<Fact>]
 let ``UpdateCopyrightStatements should replace an entry with a group entry``(): unit =
@@ -54,7 +53,7 @@ let ``UpdateCopyrightStatements should replace an entry with a group entry``(): 
     |]
     Assert.Equal<CopyrightNotice>(
         expected,
-        UpdateCopyrightStatements (GroupConfig GroupingMode.GroupEverything) existing contributors
+        UpdateCopyrightStatements (GroupingMode.GroupEverything GroupAuthor) existing contributors
     )
 
 [<Fact>]
@@ -73,7 +72,7 @@ let ``UpdateCopyrightStatements with GroupEverything replaces all the entries wi
     |]
     Assert.Equal<CopyrightNotice>(
         expected,
-        UpdateCopyrightStatements (GroupConfig GroupingMode.GroupEverything) existing contributors
+        UpdateCopyrightStatements (GroupingMode.GroupEverything GroupAuthor) existing contributors
     )
 
 [<Fact>]
@@ -84,7 +83,7 @@ let ``UpdateCopyrightStatements with GroupEverything does not replace a covering
     let contributors = [|
         Contribution "John" "john@example.com" 2021
     |]
-    Assert.Empty(UpdateCopyrightStatements (GroupConfig GroupingMode.GroupEverything) existing contributors)
+    Assert.Empty(UpdateCopyrightStatements (GroupingMode.GroupEverything GroupAuthor) existing contributors)
 
 [<Fact>]
 let ``UpdateCopyrightStatements with GroupNewAuthors adds new authors to the group entry``(): unit =
@@ -101,7 +100,7 @@ let ``UpdateCopyrightStatements with GroupNewAuthors adds new authors to the gro
     |]
     Assert.Equal<CopyrightNotice>(
         expected,
-        UpdateCopyrightStatements (GroupConfig GroupingMode.GroupNewAuthors) existing contributors
+        UpdateCopyrightStatements (GroupingMode.GroupNewAuthors GroupAuthor) existing contributors
     )
 
 [<Fact>]
@@ -120,7 +119,7 @@ let ``UpdateCopyrightStatements with GroupNewAuthors extends the existing group 
     |]
     Assert.Equal<CopyrightNotice>(
         expected,
-        UpdateCopyrightStatements (GroupConfig GroupingMode.GroupNewAuthors) existing contributors
+        UpdateCopyrightStatements (GroupingMode.GroupNewAuthors GroupAuthor) existing contributors
     )
 
 [<Fact>]
@@ -139,7 +138,7 @@ let ``UpdateCopyrightStatements with GroupNewContributions adds new years to the
     |]
     Assert.Equal<CopyrightNotice>(
         expected,
-        UpdateCopyrightStatements (GroupConfig GroupingMode.GroupNewContributions) existing contributors
+        UpdateCopyrightStatements (GroupingMode.GroupNewContributions GroupAuthor) existing contributors
     )
 
 [<Fact>]
@@ -152,7 +151,7 @@ let ``UpdateCopyrightStatements with GroupNewContributions does not change years
         Contribution "John" "john@example.com" 2021
         Contribution "Jane" "jane@example.com" 2022
     |]
-    Assert.Empty(UpdateCopyrightStatements (GroupConfig GroupingMode.GroupNewContributions) existing contributors)
+    Assert.Empty(UpdateCopyrightStatements (GroupingMode.GroupNewContributions GroupAuthor) existing contributors)
 
 [<Fact>]
 let ``UpdateCopyrightStatements with GroupChangedAuthors moves the changed authors to the group entry``(): unit =
@@ -170,7 +169,7 @@ let ``UpdateCopyrightStatements with GroupChangedAuthors moves the changed autho
     |]
     Assert.Equal<CopyrightNotice>(
         expected,
-        UpdateCopyrightStatements (GroupConfig GroupingMode.GroupChangedAuthors) existing contributors
+        UpdateCopyrightStatements (GroupingMode.GroupChangedAuthors GroupAuthor) existing contributors
     )
 
 [<Fact>]
@@ -181,13 +180,7 @@ let ``UpdateCopyrightStatements with GroupChangedAuthors keeps the unchanged aut
     let contributors = [|
         Contribution "John" "john@example.com" 2021
     |]
-    Assert.Empty(UpdateCopyrightStatements (GroupConfig GroupingMode.GroupChangedAuthors) existing contributors)
-
-[<Fact>]
-let ``UpdateCopyrightStatements fails without a group author for a grouping mode``(): unit =
-    let config = { DefaultAuthorGroup = null; GroupingMode = GroupingMode.GroupNewAuthors }
-    let ex = Assert.ThrowsAny<exn>(fun () -> UpdateCopyrightStatements config Array.empty Array.empty |> ignore)
-    Assert.Contains("defaultAuthorGroup is required when groupingMode is GroupNewAuthors", ex.Message)
+    Assert.Empty(UpdateCopyrightStatements (GroupingMode.GroupChangedAuthors GroupAuthor) existing contributors)
 
 [<Fact>]
 let ``UpdateCopyrightStatements should not replace an identical entry``(): unit =
@@ -197,7 +190,7 @@ let ``UpdateCopyrightStatements should not replace an identical entry``(): unit 
     let contributors = [|
         Contribution "John" "john@example.com" 2020
     |]
-    Assert.Empty(UpdateCopyrightStatements Config.Default existing contributors)
+    Assert.Empty(UpdateCopyrightStatements GroupingMode.NoGrouping existing contributors)
 
 [<Fact>]
 let ``UpdateCopyrightStatements should not replace a contained entry``(): unit =
@@ -207,7 +200,7 @@ let ``UpdateCopyrightStatements should not replace a contained entry``(): unit =
     let contributors = [|
         Contribution "John" "john@example.com" 2026
     |]
-    Assert.Empty(UpdateCopyrightStatements Config.Default existing contributors)
+    Assert.Empty(UpdateCopyrightStatements GroupingMode.NoGrouping existing contributors)
 
 [<Fact>]
 let ``UpdateCopyrightStatements orders notices by first contribution date``(): unit =
@@ -227,14 +220,11 @@ let ``UpdateCopyrightStatements orders notices by first contribution date``(): u
         CopyrightNotice.Parse "2021 Carol <c@example.com>"
         CopyrightNotice.Parse "2021-2022 Bob <b@example.com>"
     |]
-    Assert.Equal<CopyrightNotice>(expected, UpdateCopyrightStatements Config.Default existing contributors)
+    Assert.Equal<CopyrightNotice>(expected, UpdateCopyrightStatements GroupingMode.NoGrouping existing contributors)
 
 [<Fact>]
 let ``WriteAuthorMetadata works correctly``(): Task = task {
-    let configuration = {
-        DefaultAuthorGroup = "LogList contributors <https://github.com/codingteam/loglist>"
-        GroupingMode = GroupingMode.GroupEverything
-    }
+    let configuration = GroupingMode.GroupEverything "LogList contributors <https://github.com/codingteam/loglist>"
 
     let! repo = TestFramework.CloneLogList()
 
@@ -257,10 +247,7 @@ let ``WriteAuthorMetadata works correctly``(): Task = task {
 
 [<Fact>]
 let ``WriteAuthorMetadata only updates the requested files``(): Task = task {
-    let configuration = {
-        DefaultAuthorGroup = "LogList contributors <https://github.com/codingteam/loglist>"
-        GroupingMode = GroupingMode.GroupEverything
-    }
+    let configuration = GroupingMode.GroupEverything "LogList contributors <https://github.com/codingteam/loglist>"
 
     let! repo = TestFramework.CloneLogList()
     let readMePath = repo / "README.md"
@@ -344,4 +331,4 @@ let ``PatchMetadata provides a correct patch``(): unit =
         )
     |]
 
-    Assert.Equal(expectedResult, PatchMetadata Config.Default originalData authorData |> Seq.sortBy _.Path.Value)
+    Assert.Equal(expectedResult, PatchMetadata GroupingMode.NoGrouping originalData authorData |> Seq.sortBy _.Path.Value)
