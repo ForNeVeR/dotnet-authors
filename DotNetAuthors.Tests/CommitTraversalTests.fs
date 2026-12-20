@@ -121,6 +121,33 @@ type CommitTraversalTests(output: ITestOutputHelper) =
     }
 
     [<Fact>]
+    member _.``Merge base is processed after all the merged branches``(): Task = task {
+        // The history of each file only reaches the merge base via one of the branches.
+        let! repo = CreateEmptyRepository()
+        do! WriteFile repo "b.txt" "b1"
+        do! WriteFile repo "c.txt" "c1"
+        do! CommitAllAs repo "Alice" "alice@example.com" 2020
+        let! _ = RunGit(repo, [| "checkout"; "-b"; "feature" |])
+        DeleteFile repo "b.txt"
+        do! CommitAllAs repo "Bob" "bob@example.com" 2021
+        let! _ = RunGit(repo, [| "checkout"; "main" |])
+        DeleteFile repo "c.txt"
+        do! CommitAllAs repo "Carol" "carol@example.com" 2022
+        do! RunGitAs repo "Dave" "dave@example.com" [| "merge"; "--no-commit"; "--strategy=ours"; "feature" |]
+        do! WriteFile repo "c.txt" "c1"
+        do! CommitAllAs repo "Dave" "dave@example.com" 2023
+
+        let! result = ContributorNamesPerFile repo
+        Assert.Equal<string * string[]>(
+            [|
+                "b.txt", [| "Alice" |]
+                "c.txt", [| "Alice" |]
+            |],
+            result
+        )
+    }
+
+    [<Fact>]
     member _.``Authors contributing commits``(): Task = task {
         let sha256(s: string | null) =
             match s with
