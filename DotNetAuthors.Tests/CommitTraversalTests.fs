@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 Friedrich von Never <friedrich@fornever.me>
+// SPDX-FileCopyrightText: 2025-2026 Friedrich von Never <friedrich@fornever.me>
 //
 // SPDX-License-Identifier: MIT
 
@@ -163,11 +163,13 @@ type CommitTraversalTests(output: ITestOutputHelper) =
         let secondCommit = Sha1Hash.OfHexString "367c1cd310239fc4c86786ec71d6281c152968cb"
         let! contributingCommits = Git.GetContributorsPerFile (Git.Repository testRepoBase) secondCommit
         let assertContribution1(a: GitContribution) = // compare hashes to not expose other people's emails in our code
-            Assert.Equal(DateTimeOffset(0L, TimeSpan.Zero), a.Date)
+            Assert.Equal(DateTimeOffset.FromUnixTimeSeconds 1457121723, a.Date)
+            Assert.Equal(TimeSpan.FromHours(-5), a.Date.Offset)
             Assert.Equal("David Staheli", a.Name)
             Assert.Equal("91B948ADED5F83812F6F2308F44E15CE41A12786F16FFE37C66524AF3C7D1D53", sha256 a.Email)
         let assertContribution2(a: GitContribution) =
-            Assert.Equal(DateTimeOffset(0L, TimeSpan.Zero), a.Date)
+            Assert.Equal(DateTimeOffset.FromUnixTimeSeconds 1455909603, a.Date)
+            Assert.Equal(TimeSpan.FromHours(-8), a.Date.Offset)
             Assert.Equal("Microsoft GitHub User", a.Name)
             Assert.Equal("87E5C9B285C4C2EF84DAE798C1D05709106E01715D080F90D9FC19AA313D6E92", sha256 a.Email)
 
